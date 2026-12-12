@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.onFocusChanged
@@ -122,6 +123,32 @@ private val TV_LOGO_HEIGHT = 88.dp
 /** The smallest a television logo gets when the first shelf needs the room. */
 private val TV_LOGO_MIN_HEIGHT = 48.dp
 
+/**
+ * The hero's two buttons on a television: quiet glass pills that belong to the picture rather than
+ * stand on it. A solid accent play button beside a lighter one read as an advert across the
+ * artwork (the owner, 2026-11-30). Both now rest at the same faint white, the accent marks only the
+ * play symbol, and the focused one fills white with dark words, so the remote's place stays plain.
+ */
+private val TV_HERO_ACTION_HEIGHT = 36.dp
+
+private fun heroActionHeight(television: Boolean) =
+    if (television) TV_HERO_ACTION_HEIGHT else app.reelstack.ui.theme.ReelLayout.ControlMinHeight
+
+private fun heroActionPadding(television: Boolean) =
+    if (television) androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp)
+    else ButtonDefaults.ContentPadding
+
+@Composable
+private fun heroActionColors(television: Boolean, focused: Boolean, filled: Boolean): ButtonColors {
+    if (!television) return if (filled) ButtonDefaults.buttonColors()
+        else ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = .10f), contentColor = Color.White)
+    val container by androidx.compose.animation.animateColorAsState(
+        if (focused) Color.White else Color.White.copy(alpha = .12f), label = "hero-action-container")
+    val content by androidx.compose.animation.animateColorAsState(
+        if (focused) Ink else Color.White.copy(alpha = .92f), label = "hero-action-content")
+    return ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
+}
+
 /** Native text includes font metrics that sp-to-dp line-height arithmetic does not capture. */
 @Composable
 internal fun measuredHeroTextHeight(style: TextStyle, lines: Int = 1): Dp {
@@ -187,7 +214,7 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
     candidates: List<LibraryMedia> = listOf(media), rotationEnabled: Boolean = true,
     /** On a television, the height that leaves the first shelf whole at the bottom of the screen. */
     televisionHeight: Dp? = null,
-    /** How far the television's menu line reaches down: the picture runs behind it, the words stay below. */
+    /** How far the television's menu line or a tablet's status bar reaches down: the picture runs behind it, the words stay below. */
     topInset: Dp = 0.dp,
     /** Lets the page send the remote back into the hero, as Back from the shelves does. */
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
@@ -251,6 +278,7 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
     val compactTelevision = television || shortWindow
     val featureInteraction = remember { MutableInteractionSource() }
     val actionInteraction = remember { MutableInteractionSource() }
+    val actionFocused by actionInteraction.collectIsFocusedAsState()
     // The feature was the one artwork surface with a fixed height, so choosing Compact shrank every
     // rail under it and left the hero at full size.
     val heroScale = LocalPersonalization.current.artworkSize.scale
@@ -270,7 +298,7 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
     val storyOneLine = measuredHeroTextHeight(overviewStyle, 1)
     // Under the television's menu line the words sit close below it, so the hero gives the line's height back.
     val wordsTop = if (television) (if (topInset > 0.dp) topInset + 4.dp else 24.dp)
-        else (if (compactTelevision) 10.dp else if (shortWindow) 20.dp else 32.dp) + topInset
+        else (if (compactTelevision) 10.dp else if (shortWindow) 20.dp else 28.dp) + topInset
     val wordsBottom = if (television) (if (topInset > 0.dp) 12.dp else 24.dp)
         else if (compactTelevision) 10.dp else if (shortWindow) 20.dp else 32.dp
     // On Home the first shelf stands whole under the hero, above the faded edge, whichever menu the television
@@ -279,7 +307,7 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
     // Two lines of story tell what a film or an episode is about; when even the smallest logo would not fit,
     // one line does.
     fun logoRoom(story: Dp): Dp? = televisionHeight?.takeIf { television }?.let { height ->
-        height - wordsTop - wordsBottom - app.reelstack.ui.theme.ReelLayout.ControlMinHeight - featureSpacing * 2 -
+        height - wordsTop - wordsBottom - heroActionHeight(television) - featureSpacing * 2 -
             (metadataReserve + featureSpacing + story + episodeReserve + featureSpacing)
     }
     val overviewLines = if ((logoRoom(storyTwoLines) ?: fullTitleSlot) < minOf(TV_LOGO_MIN_HEIGHT, fullTitleSlot)) 1 else 2
@@ -298,7 +326,7 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
     val tvSceneHeight = televisionHeight?.let { maxOf(it, screenHeight * .44f) } ?: (screenHeight * .44f + topInset)
     // A measured room is the scene: the logo above has already made the words fit it.
     val sceneHeight = if (television && televisionHeight != null) tvSceneHeight
-        else maxOf(if (television) tvSceneHeight else (if (compactTelevision) 220.dp else 330.dp) * heroScale,
+        else maxOf(if (television) tvSceneHeight else (if (compactTelevision) 220.dp else 330.dp) * heroScale + topInset,
             reservedText + topInset + if (compactTelevision) 80.dp else 130.dp)
     // The caption slot measures every carousel candidate. Its real height can exceed the text
     // estimate at large font sizes; a fixed touch height then squeezed the actions down to 16 dp.
@@ -316,7 +344,6 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
         }
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .focusGroup()
-        .then(if (television) Modifier else Modifier.clip(RoundedCornerShape(24.dp)).background(Ink))
         // On television the whole hero used to take focus, and the only way to show that was a
         // ring round the entire picture — which is exactly what made it look like a selected cell
         // rather than a piece of artwork. The "Sjå meir" button inside is the focus target
@@ -325,22 +352,24 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
         .then(
             if (television) Modifier
             else Modifier
-                .focusOutline(featureInteraction, RoundedCornerShape(24.dp))
+                // The picture has no frame to light up, so a keyboard goes to the buttons, as a remote does.
+                .focusProperties { canFocus = false }
                 .clickable(
                     interactionSource = featureInteraction,
-                    indication = mediaCardIndication(),
+                    indication = null,
                     onClick = { onOpen(selected.id) },
                 )
         )
         .testTag("tablet-library-feature")) {
-        // On a television the picture runs on under the first row and fades into the page, instead of
+        // The picture runs on under the first row and fades into the page, instead of
         // ending in a line across the screen where the hero stops. It fades by its own transparency,
         // so a seasonal page shows through rather than a dark band in the hero's colour.
         // On Home, which sizes the hero to its first shelf, the picture runs on behind that shelf to
         // the bottom of the screen, as Stova's backdrop does.
-        val tvOverflow = if (televisionHeight == null) .6f
+        // A tablet's hero was a framed card; it is the same open picture now, a little shorter past the fold.
+        val tvOverflow = if (!television) .4f else if (televisionHeight == null) .6f
             else maxOf(.6f, with(density) { windowInfo.containerSize.height.toDp() } / sceneHeight - 1f)
-        Box(Modifier.matchParentSize().then(if (television) Modifier.heroOverflow(tvOverflow) else Modifier).testTag("feature-artwork")) {
+        Box(Modifier.matchParentSize().heroOverflow(tvOverflow).testTag("feature-artwork")) {
           Box(Modifier.matchParentSize()) {
             // Predecode the bounded carousel. Keep the outgoing image opaque beneath the incoming
             // layer until its fade finishes, avoiding a dark dip halfway through the transition.
@@ -351,23 +380,17 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
                 val opacity by animateFloatAsState(if (incoming) 1f else 0f,
                     heroArtworkOpacitySpec(motion, incoming, duration), label = "feature-artwork-${title.id}")
                 Box(Modifier.matchParentSize().zIndex(if (incoming) 1f else 0f).graphicsLayer { alpha = opacity }) {
-                    MediaArtwork(app.reelstack.data.network.heroArtworkUrl(if (television) app.reelstack.data.network.televisionHeroArtworkUrl(title) else app.reelstack.data.network.libraryHeroArtworkUrl(title), LocalPersonalization.current.lightweightTv), null, Modifier.align(Alignment.CenterEnd).fillMaxWidth(if (television) 1f else .72f).fillMaxHeight(), fallbackRes = title.artworkRes, contentScale = ContentScale.Crop, source = title.source, protectAspectRatio = false, alignment = Alignment.TopCenter, crossfadeDurationMillis = 0)
+                    MediaArtwork(app.reelstack.data.network.heroArtworkUrl(if (television) app.reelstack.data.network.televisionHeroArtworkUrl(title) else app.reelstack.data.network.libraryHeroArtworkUrl(title), LocalPersonalization.current.lightweightTv), null, Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                        // A tablet's scene is taller for its width. Filling it edge to edge put the faces behind the words.
+                        .fillMaxWidth(if (television) 1f else .74f), fallbackRes = title.artworkRes, contentScale = ContentScale.Crop, source = title.source, protectAspectRatio = false, alignment = Alignment.TopCenter, crossfadeDurationMillis = 0)
                 }
               }
             }
           }
-            if (television) {
-                // The words stand on the left of the picture. A backdrop with its title printed into it showed that title
-                // a second time behind the clear logo and the buttons; a shade under the words keeps it in the back.
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Ink.copy(alpha = .74f), .34f to Ink.copy(alpha = .52f), .62f to Color.Transparent)))
-            } else {
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Ink, .27f to Ink, .52f to Ink.copy(alpha = .88f),
-                    .72f to Ink.copy(alpha = .18f), 1f to Color.Transparent)))
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color.Transparent, .55f to Color.Transparent, 1f to Ink.copy(alpha = .6f))))
-            }
+            // The words stand on the left of the picture. A backdrop with its title printed into it showed that title
+            // a second time behind the clear logo and the buttons; a shade under the words keeps it in the back.
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                0f to Ink.copy(alpha = .74f), .34f to Ink.copy(alpha = .52f), .62f to Color.Transparent)))
             // Above the artwork and its scrims, under every word and control. Draws nothing at all
             // unless a season is running and the ornament is switched on.
             SeasonalOrnament(Modifier.matchParentSize())
@@ -376,7 +399,9 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
             .fillMaxWidth(if (television && density.fontScale >= 1.5f) .82f else .54f).padding(
             top = wordsTop,
             bottom = wordsBottom,
-            start = if (television) 40.dp else 28.dp,
+            // On a television the words stand on the page's own left line, over the shelf headings below them.
+            // They stood 40 dp in while Home's shelves stood 24 and the library's 32: three left edges on two pages.
+            start = app.reelstack.ui.theme.ReelLayout.Gutter,
             end = if (television) 40.dp else 28.dp,
         ), verticalArrangement = Arrangement.spacedBy(featureSpacing)) {
           // Compose the bounded caption stack ahead of time: logos are ready and the actions
@@ -438,6 +463,8 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
             // Films use the metadata row below for facts. Episodes keep their readable title here,
             // so season and episode numbers are shown once and in the same language everywhere.
             val name = readableMediaText(episodeTitle(title.subtitle, title.episode)).orEmpty()
+                // A film's subtitle can be its year alone, which the facts below already carry.
+                .takeUnless { it in title.facts }.orEmpty()
             val episodeCaption = if (compactTelevision) listOf(numbers, name).filter(String::isNotBlank).joinToString(" · ") else name
             if (episodeCaption.isNotBlank()) Text(episodeCaption,
                 color = ArtworkTextSecondary, style = MaterialTheme.typography.bodyMedium,
@@ -468,23 +495,27 @@ internal fun TabletLibraryFeature(media: LibraryMedia, onOpen: (String) -> Unit,
                             )
                         },
                         interactionSource = playInteraction,
-                        modifier = Modifier.heightIn(min = app.reelstack.ui.theme.ReelLayout.ControlMinHeight)
+                        colors = heroActionColors(television, playFocused, filled = true),
+                        contentPadding = heroActionPadding(television),
+                        modifier = Modifier.heightIn(min = heroActionHeight(television))
                             .focusRing(ButtonDefaults.shape)
                             .focusRequester(playFocus)
                             .testTag("tablet-feature-play"),
                     ) {
+                        // On a television the accent is the play mark alone; the pill stays as quiet as its neighbour.
                         Icon(app.reelstack.ui.components.SpoleIcons.PlaySimple, null,
-                            Modifier.size(18.dp).testTag("tablet-feature-play-icon"))
+                            Modifier.size(18.dp).testTag("tablet-feature-play-icon"),
+                            tint = if (television && !playFocused) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                         Text(stringResource(if (resuming) R.string.tv_resume else R.string.player_play),
                             Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 FilledTonalButton(onClick = { onOpen(selected.id) }, interactionSource = actionInteraction,
-                    modifier = Modifier.heightIn(min = app.reelstack.ui.theme.ReelLayout.ControlMinHeight)
+                    modifier = Modifier.heightIn(min = heroActionHeight(television))
                     .focusRing(ButtonDefaults.filledTonalShape)
                     .focusRequester(openFocus)
-                    .testTag("tablet-feature-open"), colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = Color.White.copy(alpha = .10f), contentColor = Color.White)) {
+                    .testTag("tablet-feature-open"), colors = heroActionColors(television, actionFocused, filled = false),
+                    contentPadding = heroActionPadding(television)) {
                     Text(stringResource(R.string.feature_more), style = MaterialTheme.typography.labelLarge)
                     Icon(app.reelstack.ui.components.SpoleIcons.ArrowForward, null,
                         Modifier.padding(start = 8.dp).size(16.dp).testTag("tablet-feature-open-icon"))
@@ -608,7 +639,9 @@ internal fun Modifier.heroOverflow(extra: Float): Modifier = this
     }
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
-        drawContent()
+        // The picture stops two lines short of its layer. Drawn through another page fade, as in the library, the layer's
+        // last line escaped the mask below and stood as a thin bright stroke across the first shelf.
+        clipRect(bottom = size.height - 2f) { this@drawWithContent.drawContent() }
         // The picture shows as much as Stova's backdrop does: faint behind the words, whole from
         // two thirds across. It used to wait until three quarters, and the hero read as mostly dark.
         drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .04f), .35f to Color.Black.copy(alpha = .1f),

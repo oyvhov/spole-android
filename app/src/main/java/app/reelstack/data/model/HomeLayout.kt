@@ -28,6 +28,9 @@ enum class HomeRowKind(val perSource: Boolean) {
      * part of the row's key, since the rows come and go with the shelves the reader has made.
      */
     SMART_SHELF(true),
+
+    /** «Dagens luker»: the advent calendars on the servers, shown from 24 November to 24 December. */
+    JULEKALENDER(false),
     ;
 
     /** Whether the reader can choose which of a server's libraries feed this row. */
@@ -161,6 +164,8 @@ data class HomeLayout(val order: List<HomeRowKey>, val hidden: Set<HomeRowKey> =
     )).toString()
 
     companion object {
+        val JULEKALENDER_KEY = HomeRowKey(HomeRowKind.JULEKALENDER)
+
         val ALL_KEYS: List<HomeRowKey> = legacyOrder(HomeRow.entries)
 
         val DEFAULT = HomeLayout(ALL_KEYS)
@@ -171,7 +176,12 @@ data class HomeLayout(val order: List<HomeRowKey>, val hidden: Set<HomeRowKey> =
          */
         fun normalized(order: List<HomeRowKey>, hidden: Set<HomeRowKey>): HomeLayout {
             fun known(key: HomeRowKey) = key in ALL_KEYS || key.shelf != null
-            val kept = order.distinct().filter(::known)
+            var kept = order.distinct().filter(::known)
+            // A layout saved before the calendar row existed gets it right after "continue watching", not last.
+            if (JULEKALENDER_KEY !in kept) {
+                val after = kept.indexOfLast { it.kind == HomeRowKind.CONTINUE_WATCHING }
+                kept = if (after >= 0) kept.take(after + 1) + JULEKALENDER_KEY + kept.drop(after + 1) else kept + JULEKALENDER_KEY
+            }
             return HomeLayout(kept + ALL_KEYS.filterNot { it in kept }, hidden.filterTo(mutableSetOf(), ::known))
         }
 
@@ -194,7 +204,10 @@ data class HomeLayout(val order: List<HomeRowKey>, val hidden: Set<HomeRowKey> =
             return normalized(keys, hidden)
         }
 
-        private fun legacyOrder(rows: List<HomeRow>): List<HomeRowKey> = rows.flatMap(::legacyKeys)
+        private fun legacyOrder(rows: List<HomeRow>): List<HomeRowKey> = rows.flatMap { row ->
+            // The calendar row has no legacy setting; it sits right after "continue watching".
+            if (row == HomeRow.CONTINUE_WATCHING) legacyKeys(row) + JULEKALENDER_KEY else legacyKeys(row)
+        }
 
         private fun legacyKeys(row: HomeRow): List<HomeRowKey> = when (row) {
             HomeRow.CONTINUE_WATCHING -> HOME_MEDIA_SOURCES.map { HomeRowKey(HomeRowKind.CONTINUE_WATCHING, it) }

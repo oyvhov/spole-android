@@ -39,7 +39,7 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
     onCustomize: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, list: LazyListState = rememberLazyListState(),
     returnTo: String? = null, onReturned: () -> Unit = {}, onLeave: (String) -> Unit = {},
     /** How far the television's menu line reaches down. */
-    topInset: Dp = 0.dp) {
+    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp) {
     val options = LocalPersonalization.current
     val shelfActions = app.reelstack.ui.components.LocalSmartShelfActions.current
     val today = remember { java.time.LocalDate.now() }
@@ -70,16 +70,16 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
     }
     val large = LocalTabletCanvas.current || tv
     val inlineHeader = large && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f
-    // The landing page and the library grid both use 32 dp on TV. Keeping the hub on the same
-    // grid stops the whole page from nudging sideways when a rail shortcut opens a library.
-    val gutter = if (tv) 32.dp else ReelLayout.Gutter
+    // Every page keeps the same left line, on a television too: Home, Discover, this landing page and the library
+    // grid. The two library pages stood 32 dp in, so the page nudged sideways whenever the menu changed tab.
+    val gutter = ReelLayout.Gutter
     val sections = libraryHubOrder(options.libraryHubOrder).filter { it !in libraryHubHidden(options.libraryHubHidden) }
     val nextItems = libraryNextItems(resume, next)
     // The feature is one of this page's own rows. Home's switch for its feature does not reach here.
-    val leadingHero = tv && featured.isNotEmpty() && sections.firstOrNull() == "FEATURE"
+    val leadingHero = large && featured.isNotEmpty() && sections.firstOrNull() == "FEATURE"
     val hero: @Composable () -> Unit = {
         TabletLibraryFeature(featured.first(), onTitle,
-            modifier = if (tv) Modifier.cinematicBleed(gutter) else Modifier, candidates = featured.take(5),
+            modifier = Modifier.cinematicBleed(gutter), candidates = featured.take(5),
             topInset = if (leadingHero) topInset else 0.dp,
             account = if (leadingHero) sourcePicker else null,
             rotationEnabled = list.layoutInfo.visibleItemsInfo.any { it.key == "feature" } && state.activeSheet == null,
@@ -89,15 +89,15 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
                 list.scrollToItem(index)
             } })
     }
-    // Keep the TV safe edge outside the scroll viewport. Content padding only appears after
-    // scrolling to the very end, so the last visible shelf could still sit against the bezel.
+    // On a television the shelves run on to the screen's edge and fade out there, as on Home and in Settings;
+    // a shelf cut straight across 24 dp above the edge looked like a fault in the picture.
     // The television's menu lies on the top of this page and leaves with it.
     if (topInset > 0.dp) app.reelstack.ui.LendTopMenuLift(list)
     LazyColumn(state = list, modifier = Modifier.fillMaxSize()
-        .padding(bottom = if (tv) ReelLayout.TvSafeEdge else 0.dp)
+        .then(if (large) Modifier.safeBottomFade() else Modifier)
         .testTag("library-hub"),
         contentPadding = PaddingValues(start = gutter, end = gutter, top = if (leadingHero) 0.dp else 20.dp + topInset,
-            bottom = if (tv) 0.dp else 32.dp),
+            bottom = if (tv) ReelLayout.TvSafeEdge + 16.dp else 32.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (leadingHero) item("feature") { hero() }
         if (options.showLibraryTitle || !leadingHero) item("header") {
@@ -113,7 +113,8 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
             }
         }
         item("libraries") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
+            LazyRow(Modifier.bleedToEnd(gutter).then(if (tv) Modifier.bleedStart(4.dp) else Modifier), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = if (tv) 4.dp else 0.dp, end = gutter, top = 4.dp, bottom = 4.dp)) {
                 items(libraries, key = { it.id }) { library ->
                     LibraryImageTile(library.id, library.title, library.artworkUrl, options.libraryCardsWide, state.librarySource,
                         if (returnTo == "tile:${library.id}") Modifier.focusRequester(returnFocus) else Modifier) {
@@ -135,12 +136,12 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
         if (!leadingHero && section == "FEATURE" && large && featured.isNotEmpty()) item("feature") { hero() }
         if (section == "LIBRARY_NEXT" && nextItems.isNotEmpty()) item("next") {
             HubShelf(stringResource(R.string.library_next)) {
-                ResumeRail(nextItems, onTitle, actions, resumeIds = resume.map { it.id }.toSet())
+                RunsToEdge(gutter) { ResumeRail(nextItems, onTitle, actions, resumeIds = resume.map { it.id }.toSet()) }
             }
         }
         if (section == "FAVOURITES" && state.favourites.any { it.source == state.librarySource }) item("favourites") {
             HubShelf(stringResource(R.string.home_favourites)) {
-                LibraryRail(state.favourites.filter { it.source == state.librarySource }, onTitle, wide = false, rowKey = "FAVOURITES", actions = actions)
+                RunsToEdge(gutter) { LibraryRail(state.favourites.filter { it.source == state.librarySource }, onTitle, wide = false, rowKey = "FAVOURITES", actions = actions) }
             }
         }
         if (section == "LIBRARIES") items(libraries, key = { "shelf-${it.id}" }) { library ->
@@ -151,9 +152,9 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
                 LibraryDisplayPanel(display, saveDisplay, Modifier.verticalScroll(rememberScrollState()).padding(8.dp), includeLayout = false)
             }
             HubShelf(library.title) {
-                if (titles.isNotEmpty()) LibraryRail(titles, onTitle, wide = library.collectionType == "tvshows",
+                if (titles.isNotEmpty()) RunsToEdge(gutter) { LibraryRail(titles, onTitle, wide = library.collectionType == "tvshows",
                     rowKey = when(library.collectionType) { "movies" -> "${state.librarySource.name}_MOVIES"; "tvshows" -> "${state.librarySource.name}_SERIES"; else -> null }, actions = actions,
-                    libraryDisplay = display)
+                    libraryDisplay = display) }
                 else if (state.libraryPeeksLoading) app.reelstack.ui.components.LibraryRailSkeleton(description = stringResource(R.string.library_peek_loading), wide = false)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppNavigationChip(stringResource(R.string.design_browse_all), "hub-all-${library.id}",
@@ -197,7 +198,9 @@ internal fun LibraryHub(state: ReelstackUiState, onLibrary: (String) -> Unit,
 @Composable
 private fun HubShelf(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        // The same quiet shelf heading as Home's on a television; the large one outshouted its cards there.
+        Text(title, style = if (app.reelstack.ui.components.isTelevision()) MaterialTheme.typography.titleMedium
+            else MaterialTheme.typography.titleLarge)
         content()
     }
 }
@@ -205,7 +208,7 @@ private fun HubShelf(title: String, content: @Composable () -> Unit) {
 private fun LibraryImageTile(id: String, title: String, image: String?, wide: Boolean, source: ServiceKind,
     focus: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(ReelLayout.ArtworkCorner)
     Column(Modifier.width(if (wide) 174.dp else 112.dp)) {
     Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 1.9f else 1f).then(focus)
         .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)

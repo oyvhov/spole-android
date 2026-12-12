@@ -202,7 +202,7 @@ private fun SearchQueryLine(term: String, searching: Boolean) {
                 }
             }
         }
-        if (searching) CircularProgressIndicator(color = Primary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        if (searching) CircularProgressIndicator(color = app.reelstack.ui.theme.Muted, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
     }
 }
 

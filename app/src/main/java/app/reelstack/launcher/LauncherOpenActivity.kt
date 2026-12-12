@@ -49,6 +49,7 @@ open class LauncherOpenActivity : app.reelstack.localization.LocalizedActivity()
                 LauncherAction.DETAILS, LauncherAction.PLAY -> putExtra("launcher_item", link.itemId)
                 LauncherAction.LIBRARY -> putExtra("launcher_library", link.itemId)
                 LauncherAction.DISCOVER -> putExtra("launcher_discover", link.discover)
+                LauncherAction.JULEKALENDER -> putExtra("launcher_series", link.itemId).putExtra("launcher_season", link.season ?: 0)
                 LauncherAction.PROFILE -> Unit
             } }
             .putExtra("launcher_user", link.userId).putExtra("launcher_action", link.action.name)

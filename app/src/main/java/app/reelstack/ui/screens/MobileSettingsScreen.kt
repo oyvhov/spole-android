@@ -52,7 +52,9 @@ internal fun MobileSettingsScreen(state: ReelstackUiState, contentPadding: Paddi
     BackHandler(page != null && state.activeSheet == null && !state.libraryChoicesOpen) { page = null }
     CompositionLocalProvider(LocalSettingsButtonStyle provides true) {
         Column(Modifier.fillMaxSize().padding(contentPadding).testTag("mobile-settings")) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Row(Modifier.fillMaxWidth()
+                // The list's own heading stands on the rows' left line; a page's stands beside its way back.
+                .padding(start = if (page == null) 36.dp else 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (page != null) IconButton(onClick = { page = null }, Modifier.testTag("settings-back")) {
                     Icon(SpoleIcons.ArrowBack, stringResource(R.string.action_back))

@@ -1,5 +1,89 @@
 # Spole design system
 
+## Roleg TV · 11. desember 2026
+
+Reglane under gjeld framfor eldre avsnitt lenger nede der dei seier noko anna.
+
+- **Fargen er for det du kan trykkje på.** Aksentfargen står på merket, på hovudhandlinga («Spel av»,
+  «Hald fram»), på brytarar og på skrivemerket. Alt som berre fortel noko, er nøytralt: framdrift er
+  varm kvit (`WatchProgressFill`) på halvmørkt spor, TMDB-merket og stjerna i biblioteket er grå,
+  status på tilrådingar og «Kjem snart» er grå, «Sett» er ei lys skive og pauseknappen på
+  «Spelar no» er ei grå skive. Ei hylle med fem halvsette titlar skal ikkje vere fem aksentstrekar.
+- **TV-en har éin meny, og han står på sida.** Menylinja over toppen er pensjonert; eit lagra val av
+  toppmeny les som sidemeny, og Innstillingar tilbyr berre sidemeny og skjult sidemeny
+  (`TvMenuStyle.choices`). Koden for topplinja står til sidemenyen har vist seg på TV-ane heime.
+- **Sidemenyen ber søk og profil.** Rekkjefølgja er merke, Søk med ei linje under (GS-6), Heim, så dei
+  valde sidene og festa bibliotek, og nedst den som ser på. Ingen side har eigen søkjeknapp eller profilsirkel i
+  hjørnet når menyen ber dei (`LocalMenuCarriesAccount`); barnemodus held på sin eigen sirkel.
+  Profilmenyen opnar ved sida av profilrada, ikkje øvst til høgre.
+- **Innstillingar står fast over profilen.** Med søk og profil har menyen to rader meir. Med ei
+  sesonghylle og to festa bibliotek vart det éi rad for mykje for 540 dp, og rada som fall under kanten,
+  var Innstillingar: usynleg til ein rulla. No står ho utanfor lista som rullar, og radene står litt
+  tettare (2 dp mellomrom, 20 dp marg, merket 40 dp), så ni rader får plass. Med fleire bibliotek er det
+  biblioteka som rullar. Funne med ekte data 12. desember; demodata har for få rader til å vise det.
+- **Samanslegen meny står rett på sida.** Han har ingen eigen grå kolonne; panelet kjem saman med
+  namna når menyen opnar seg over sida. Valt side er ei nøytral heva plate med lyst ikon, fokus er
+  den same lyse ringen som knappar og innstillingsrader har. Radene er 48 dp høge på TV.
+- **Éi venstrelinje.** Teksten i toppbiletet, hylleoverskrifter og kort står alle 24 dp
+  (`ReelLayout.Gutter`) inn frå menyen, på Heim, Bibliotek, bibliotekrutenettet og Oppdag. Før stod
+  dei 40, 24 og 32 dp inn. Hylleoverskrifter er `titleMedium` på TV på alle tre sidene.
+- **Ein sett tittel som blir sett på nytt, held fram.** Sjå `playbackStartPosition`.
+- **Framsida er eit lerret.** «Lerret: følgjer kortet» er standard frå 12. desember 2026; «Utvald tittel
+  øvst» står att som val under Utsjånad → Framside (`TvHomeStyle`). Skrift på 1,3× eller meir får utvald tittel. I lerretet står biletet heilt og i si eiga lysstyrke mot
+  øvre høgre hjørne (80 % av breidda, 16:9) og går over i sida mot orda til venstre og radene nedst.
+  Eit bilete strekt over heile skjermen bak eit slør vart grått kvar gong. Tittel (40 sp), fakta,
+  episodeline og omtale over radene høyrer til kortet fjernkontrollen står på (`CanvasHero`,
+  `Modifier.canvasPreview`). Korta er 0,8 av vanleg storleik (`CANVAS_CARD_SCALE`), så det står fire
+  og eit halvt bortover og neste rad viser seg under. Ein tittel utan bilete får sin eigen dempa tone
+  med ei mjuk skive (`CanvasTint`), lik kvar gong for same tittel, i kortet og bak orda. Ei tom grå
+  flate såg ut som noko som ikkje hadde lasta. Biletet ventar 260 ms etter at fokus har stansa, så ein som blar fort, ser
+  orda skifte og biletet stå i ro. Det er inga knapperad: ei tastelinje seier kva OK og «Hald inne»
+  gjer, og OK på eit «Hald fram»-kort spelar av direkte. Korta ber namnet sitt i biletet, ikkje under
+  det, og tilrådingar og nyheiter er reine biletkort der, sidan orda alt står over radene. Første
+  rad er toppen av sida: Tilbake frå ei rad lenger nede går dit, Tilbake der går ut av Heim.
+- **Eit bilete med bokstavar får ikkje namnet sitt éin gong til.** Tenaren sitt Thumb-bilete er det
+  breie kortet til tittelen, med namnet teikna inn. Eit namn sett oppå dei bokstavane stod dobbelt på
+  nesten alle «Hald fram»-kort med ekte data. Kortet ber namnet sitt berre når biletet er eit bakgrunnsbilete
+  eller eit episodebilete (`pictureCarriesItsName`).
+- **Korta har 16 dp hjørne.** Eigaren ville ha litt mindre avrunding enn dei 20 dp frå Stova
+  (`ArtworkCorners.ROUND`). Det gjeld kort og plakatar på alle sider, på TV og telefon, og er same hjørne som
+  kalenderlukene. «Mjuk» (12 dp) og «Skarp» (4 dp) er som før, og barneflatene har sine eigne mål.
+- **Ei avspeling er eit biletkort i lerretet.** «Spelar no» viser bakgrunnsbiletet til tittelen med
+  namnet på den som ser, som korta rundt. Det høge kortet med eigen tekst og pauseknapp vart kutta av
+  skjermkanten, og plakaten det brukar, vart to auge og ein nase strekt over lerretet. Økta ber no
+  `backdropUrl` (serien sitt for ein episode); utan bakgrunnsbilete får ho ein tone. Pause er eitt OK unna.
+- **Den nye sida får fokus når ho står åleine.** Etter eit val i menyen ventar overleveringa til
+  overtoninga er ferdig. Fokus gitt til sida som er på veg ut, forsvann med henne og fall på det som
+  stod næraste hjørnet, altså menyen, etter at Søk vart første rad.
+
+## Roleg på alle flater · 12. desember 2026
+
+Same reglar som over, no på Innstillingar, avspelar, Bibliotek, Oppdag, ark, dialogar og på nettbrett og telefon.
+
+- **Vald er lyst, ikkje aksent.** Filterbrikker, faner, hakar, radioknappar, PIN-prikkar, profilmerke, botnlinja på
+  telefon og valt punkt i karusellen er kvite eller ei nøytral plate. Aksenten står att på hovudhandlinga, brytarknotten
+  (`SpoleSwitch`, éin brytar i heile appen) og skrivemerket. Grøn «ferdig» er grå; gul og raud åtvaring er urørte.
+- **Innstillingar er tekst på éi line.** Overskrift, tekst og rad står alle `SettingsTextInset` (16 dp) inn. Ingen
+  ramme rundt noko ein ikkje kan trykkje på, ingen eigen farge per kategori. Kategoriane er 52 dp høge, så heile menyen
+  får plass på TV utan rulling. Rader ein flyttar, er éi linje når det er plass (340 dp ved vanleg skrift).
+- **Ei liste som held fram, tonar ut.** `softScrollEdges` tonar ein kant det er meir bak, og berre då; saman med
+  `FocusClearOfSoftEdges` stoppar fokus aldri i toninga. Bibliotek på TV går no heilt ned til skjermkanten.
+- **Avspelaren har éi linje under tidslinja:** tida til venstre, det som er att og valikonet til høgre. Tittel og klokke
+  står på same venstre- og høgrekant som tidslinja (60 dp). Sløret er mjukare, «neste episode» brukar flatefargen i
+  temaet, og «Hopp over» er mørkt glas.
+- **Nettbrettet har den same menyen som TV-en.** Søk øvst, Innstillingar fast nedst og den som ser på under, på sida sin
+  eigen botn utan grå kolonne. Sidene har då ikkje eigen søkjeknapp eller profilsirkel, og Oppdag ikkje eige søkjefelt.
+  Profilmenyen opnar ved sida av menyen i den breidda han har (`LocalProfileMenuAtSide`). Vindauge under 600 dp høgd har
+  den vesle menyen som før, med søk og profil på sida.
+- **Nettbrettet sitt toppbilete er ope, ikkje eit kort.** Det går opp bak statuslinja og ut til kanten, tonar ut bak første
+  hylle og er biletet på både Heim og Bibliotek. Det er ikkje lerretet frå TV: der følgjer biletet fokus, og ein finger har
+  ikkje fokus. Biletet fyller 74 % av breidda, elles hamnar ansikta bak orda.
+- **Breie touch-vindauge går bak systemlinjene.** Kvar side held sine eigne kontrollar klare (`pageBleeds` i
+  `ReelstackApp`), og eit slør bak statuslinja held klokka lesbar på Heim og Bibliotek.
+- **Biblioteket sine hyller går ut til kanten**, som på Heim (`RunsToEdge`), og bibliotekflisene står på venstrelinja.
+- **Oppdag har biletet i høgre hjørne** som Heim (`FocusBackdrop`). Over heile breidda kunne skrifta i eit bilete lesast
+  gjennom tittelen på sida.
+
 ## Rettingar etter ekte UI-gjennomgang · 15. oktober 2026
 
 - Tittel, episodenummer og episodetittel følgjer faktisk teksthøgd. Ikkje reserver ei tom
@@ -39,7 +123,7 @@ bort medan ein dialog eller installatøren er aktiv.
 
 - «Spelar no» bruker same kort på mobil og breie flater: eit heilt cover i ein førehandsreservert
   84 × 126 dp plass, med kjelde, to tittellinjer, episode og brukar ved sida av. Stor skrift og
-  smale kort stablar innhaldet. Framdrift er nøytral; pause/hald fram er lime og har eiga treffflate.
+  smale kort stablar innhaldet. Framdrift er nøytral; pause/hald fram er ei nøytral skive med eiga treffflate.
 - Overskrifter på innhaldsrader har 22 dp over og 10 dp under. Hald-fram-rader held av plass
   til to tittellinjer under heile tekstgruppa; korte titlar har episodeinformasjonen tett inntil.
 - Biblioteket si «Neste»-rad bruker eit liggjande kort med bilde ved sida av teksten på breie
@@ -384,7 +468,7 @@ Home is a service-agnostic media feed. Service names explain provenance, but nev
 
 - Matte charcoal `Ink` is the page foundation; raised surfaces use solid `SurfaceRaised`. No space backdrop, blur, glass panels, or decorative gradients.
 - `SurfaceRaised` alone is 1.5:1 against `Ink`. A control is identified by its own action — the accent chevron, the switch, the button fill — not by a line drawn round its row. Only controls that already draw a frame (text fields, unselected chips) take the 1 dp `ControlOutline` edge, which is at least 3.2:1 against every mood surface. Cards and rows stay borderless and are separated by surface level. See the alpha13 section above.
-- Warm white carries titles and hierarchy. Lime is reserved for selection, progress and direct actions. Service logos retain their original colours.
+- Warm white carries titles and hierarchy. The accent is reserved for direct actions (see «Roleg TV» at the top); selection and progress are neutral. Service logos retain their original colours.
 - Lime never carries passive information. Counts, type badges, source names and status labels are `Muted` or warm white; a checked switch puts lime in the thumb and a dim olive in the track, so a list of preferences is not the loudest surface in the app.
 - Coral marks a problem the reader can act on. A title waiting in a queue is a normal state and stays neutral.
 - Green confirms completed or healthy states; coral is reserved for actionable problems.

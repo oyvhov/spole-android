@@ -213,7 +213,7 @@ fun parsePlayable(item: JsonObject, baseUrl: String? = null): PlayableItem {
         PlaybackChapter(name, startMs, imageUrl)
     }
     return PlayableItem(id, if (type == "Episode") item.str("SeriesName").ifBlank { item.str("Name") } else item.str("Name"),
-        type, subtitle, duration, if (user.flag("Played") || duration > 0 && resume >= duration) 0 else resume, user.flag("Played"),
+        type, subtitle, duration, if (watchedThrough(resume, duration, user.flag("Played")) || duration > 0 && resume >= duration) 0 else resume, user.flag("Played"),
         chapters = chapters, season = season, episode = episode,
         lastPlayedEpochMillis = runCatching { java.time.Instant.parse(user.str("LastPlayedDate")).toEpochMilli() }.getOrNull(),
         progressState = PlaybackUserState.parse(user),

@@ -30,6 +30,7 @@ import app.reelstack.data.network.SeerrServiceClient
 import app.reelstack.data.network.SeerrReleaseClient
 import app.reelstack.data.network.localizedFailure
 import app.reelstack.data.network.serviceError
+import app.reelstack.data.julekalender.newSince
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -73,6 +74,9 @@ data class MediaSyncSnapshot(
     val calendarHidden: Set<String> = emptySet(),
     val recentReleasesError: LocalizedText? = null,
 )
+
+/** How many calendar series are read at once; the server answers Home at the same time. */
+private const val JULEKALENDER_WORKERS = 3
 
 data class LibraryFeedUpdate(
     val source: ServiceKind,
@@ -206,19 +210,30 @@ class MediaSyncRepository(
                     profile?.let { put(connection.kind, it) }
                     seerr?.let { put(ServiceKind.SEERR, it) }
                 })
-                val result = fetchWithFailover(connection, ownAccess, homePlan)
-                val feed = (result.first.getOrNull() as? ServicePayload.Media)?.feed
-                if (profile != null && feed != null) {
-                    val personalReady = identityReady && ownAccess.ownMediaUser(connection.kind) != null
+                val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+                fun deliver(feed: app.reelstack.data.network.MediaServerFeed) {
+                    if (profile == null) return
+                    // Seerr has usually answered while the rows loaded. Decide with what it says by
+                    // now, by the same rule as above: an administrator waited for the whole refresh.
+                    val readyNow = identityReady || seerrJob?.isCompleted == true
+                    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+                    val seerrNow = seerr ?: seerrJob?.takeIf { it.isCompleted }?.let { runCatching { it.getCompleted() }.getOrNull() }
+                    val accessNow = if (seerrNow == null || seerr != null) ownAccess
+                        else ViewerAccess(true, mapOf(connection.kind to profile, ServiceKind.SEERR to seerrNow))
+                    val personalReady = readyNow && accessNow.ownMediaUser(connection.kind) != null
                     fun mapped(items: List<RemoteLibraryItem>, cap: Int) =
                         homeRowForServer(items.map { libraryMedia(it, connection.kind) }, cap)
                     // Ordinary library metadata may arrive early; personal rows require the resolved link.
-                    if (personalReady || !identityReady && !profile.isAdmin) onLibraryReady(LibraryFeedUpdate(connection.kind,
-                        if (personalReady) mapped(feed.resume, HOME_RESUME_PER_SERVER) else emptyList(),
-                        if (personalReady) mapped(feed.nextUp, HOME_ROW_PER_SERVER) else emptyList(),
-                        mapped(feed.recentMovies, HOME_ROW_PER_SERVER), mapped(feed.recentSeries, HOME_ROW_PER_SERVER),
-                        if (personalReady) mapped(feed.favourites, HOME_ROW_PER_SERVER) else emptyList()))
+                    if ((personalReady || !readyNow && !profile.isAdmin) && delivered.compareAndSet(false, true))
+                        onLibraryReady(LibraryFeedUpdate(connection.kind,
+                            if (personalReady) mapped(feed.resume, HOME_RESUME_PER_SERVER) else emptyList(),
+                            if (personalReady) mapped(feed.nextUp, HOME_ROW_PER_SERVER) else emptyList(),
+                            mapped(feed.recentMovies, HOME_ROW_PER_SERVER), mapped(feed.recentSeries, HOME_ROW_PER_SERVER),
+                            if (personalReady) mapped(feed.favourites, HOME_ROW_PER_SERVER) else emptyList()))
                 }
+                // The rows go to Home as soon as they are in; the release walk finishes behind them.
+                val result = fetchWithFailover(connection, ownAccess, homePlan, onRows = ::deliver)
+                (result.first.getOrNull() as? ServicePayload.Media)?.feed?.let(::deliver)
                 result
             } }
         val identities = profileJobs.mapNotNull { (kind, job) -> job.await()?.let { kind to it } }.toMap()
@@ -592,11 +607,12 @@ class MediaSyncRepository(
         connection: ServiceConnection,
         access: ViewerAccess,
         homePlan: app.reelstack.data.model.HomeFetchPlan?,
+        onRows: ((app.reelstack.data.network.MediaServerFeed) -> Unit)? = null,
     ): Pair<Result<ServicePayload>, Boolean> {
-        val first = runCatching { fetch(connection, access, homePlan) }
+        val first = runCatching { fetch(connection, access, homePlan, onRows) }
         if (first.isSuccess || !connection.hasAlternate) return first to false
         val swapped = connection.copy(baseUrl = connection.alternateUrl, alternateUrl = connection.baseUrl)
-        val second = runCatching { fetch(swapped, access, homePlan) }
+        val second = runCatching { fetch(swapped, access, homePlan, onRows) }
         // Keep the original failure when neither route works: it describes the address the user set.
         return if (second.isSuccess) second to true else first to false
     }
@@ -605,12 +621,13 @@ class MediaSyncRepository(
         connection: ServiceConnection,
         access: ViewerAccess,
         homePlan: app.reelstack.data.model.HomeFetchPlan?,
+        onRows: ((app.reelstack.data.network.MediaServerFeed) -> Unit)? = null,
     ): ServicePayload = when (connection.kind) {
         ServiceKind.JELLYFIN, ServiceKind.EMBY -> ServicePayload.Media(
             connection.kind,
             mediaServerClient.feed(connection, access, homePlan?.let { plan ->
                 { kind, view -> plan.includes(connection.kind, kind, view.id) }
-            }),
+            }, onRows),
         )
         ServiceKind.SEERR -> ServicePayload.Seerr(connection.kind, seerrServiceClient.feed(connection,
             requireNotNull(access.accounts[ServiceKind.SEERR]) { "Seerr account not confirmed" }))
@@ -627,6 +644,7 @@ class MediaSyncRepository(
         quality = item.quality,
         paused = item.paused,
         artworkUrl = item.artworkUrl,
+        backdropUrl = item.backdropUrl,
         sessionId = item.sessionId,
         source = source,
         season = item.season,
@@ -657,6 +675,65 @@ class MediaSyncRepository(
 
     fun episodes(connection: ServiceConnection, seriesId: String, seasonId: String): List<LibraryMedia> =
         mediaServerClient.episodes(connection, seriesId, seasonId).map { libraryMedia(it, connection.kind) }
+
+    /**
+     * Calendar seasons from the household's Christmas library and calendar folders, including a new calendar
+     * whose daily episodes are still arriving. A series that failed is skipped.
+     */
+    fun julekalendrar(connection: ServiceConnection, date: LocalDate, zone: ZoneId): List<app.reelstack.data.julekalender.Julekalender> {
+        val finds = mediaServerClient.julekalenderFinds(connection)
+        val christmasWords = listOf("jul", "nisse", "christmas", "advent")
+        fun known(item: RemoteLibraryItem) =
+            app.reelstack.data.julekalender.JulekalenderThemes.forSeries(item.tmdbId, item.title, 1).key != "sno"
+        // A series new this season may be a calendar on the air whose name says nothing of Christmas («Skimmer»).
+        val seasonStart = LocalDate.of(app.reelstack.data.julekalender.Advent.seasonYear(date), 11, 1)
+        fun newThisSeason(item: RemoteLibraryItem) = app.reelstack.data.julekalender.Advent.rowVisible(date) &&
+            libraryMedia(item, connection.kind).newSince(seasonStart, zone)
+        val candidates = finds.confident + finds.folderOnly.filter { item ->
+            known(item) || christmasWords.any { item.title.lowercase(Locale.ROOT).contains(it) } || newThisSeason(item)
+        }
+        // A few series at a time: one after another took fifteen seconds on a slow server.
+        val result = app.reelstack.data.network.parallelMapLimited(candidates.distinctBy { it.id }, JULEKALENDER_WORKERS) { item ->
+            val found = mutableListOf<app.reelstack.data.julekalender.Julekalender>()
+            try {
+                val series = libraryMedia(item, connection.kind)
+                val seasons = seasons(connection, item.id).filter { (it.episode ?: 0) > 0 }
+                val seasonCount = seasons.distinctBy { it.episode }.size
+                seasons.forEach { season ->
+                    val number = requireNotNull(season.episode)
+                    // A season that says how many episodes it has is judged without fetching them.
+                    // Fewer than 22 can still be a calendar on the air during the row's days.
+                    season.childCount?.let {
+                        val airing = it in 1..21 && app.reelstack.data.julekalender.Advent.rowVisible(date)
+                        if (!airing && !app.reelstack.data.julekalender.isCalendarSeason(number, it)) return@forEach
+                    }
+                    val episodes = mediaServerClient.episodes(connection, item.id, season.remoteId ?: season.id)
+                    val media = episodes.map { libraryMedia(it, connection.kind) }
+                    val regular = media.count { (it.episode ?: 0) >= 1 }
+                    if (!app.reelstack.data.julekalender.isCalendarSeason(number, regular) &&
+                        !app.reelstack.data.julekalender.isAiringCalendarSeason(number, media, date, zone)) return@forEach
+                    val theme = app.reelstack.data.julekalender.JulekalenderThemes.forSeries(item.tmdbId, item.title, number)
+                    val firstDoor = episodes.firstOrNull { it.episode == 1 }
+                    // The episode route can return inherited series art. Only its own tagged still belongs on this card.
+                    val still = firstDoor?.thumbnailUrl ?: firstDoor?.takeIf { it.artworkItemId == it.id && !it.artworkTag.isNullOrBlank() }?.artworkUrl
+                    found += app.reelstack.data.julekalender.buildJulekalender(
+                        series, number, media, theme.key, date, zone,
+                        seasonCount = seasonCount, seasonMedia = season, firstDoorStill = still,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // One series that does not answer must not hide the others.
+            }
+            found
+        }.flatten()
+        return result.sortedWith(
+            compareBy<app.reelstack.data.julekalender.Julekalender> { if (it.openedCount > 0) 0 else 1 }
+                .thenBy { if (it.themeKey == "sno") 1 else 0 }
+                .thenBy { it.seriesTitle.lowercase(Locale.ROOT) },
+        )
+    }
 
     fun upcomingSeason(connection: ServiceConnection, seerr: ServiceConnection, seriesId: String, season: Int): List<LibraryMedia> {
         val tmdbId = mediaServerClient.seriesTmdbId(connection, seriesId) ?: return emptyList()

@@ -98,12 +98,22 @@ class LauncherProfilesProvider : ContentProvider() {
         val container = (context?.applicationContext as? ReelstackApplication)?.container ?: return cursor
         val repository = container.connectionRepository
         val profile = launcherProfileFor(kind, user, repository.listProfiles(), repository::list) ?: return cursor
+        val zone = java.time.ZoneId.systemDefault()
+        val date = launcherJulekalenderDate(profile, if (app.reelstack.ui.juleTestDateAllowed) container.preferencesRepository.debugJuleDate else null,
+            app.reelstack.ui.juleTestDateAllowed, zone)
+        val hidden = container.preferencesRepository.hiddenJulekalendrar(profile.id)
         launcherLibraryAccounts(repository.list(profile.id)).forEach { connection ->
-            runCatching { launcherRowItems(connection, container.mediaSyncRepository.launcherRows(connection)) }
-                .getOrNull().orEmpty().forEach {
+            launcherRowsWithCalendars(connection, date, hidden,
+                normal = { calendars -> launcherRowItems(connection, container.mediaSyncRepository.launcherRows(connection).let { rows ->
+                    rows.copy(watching = launcherWatchingWithoutDoors(
+                        container.localPlaybackStore.withoutDismissed(connection, rows.watching), calendars)) }) },
+                calendars = { container.mediaSyncRepository.julekalendrar(connection, date, zone) }).forEach {
                     cursor.addRow(arrayOf<Any?>(it.row, it.kind, it.user, it.server, it.id, it.type, it.title, it.seriesName,
                         it.season, it.episode, it.year, it.runtime, it.progress, it.overview, it.wide, it.poster, it.backdrop,
-                        it.logo, it.community, it.critic, it.official))
+                        it.logo, it.community, it.critic, it.official,
+                        it.calendar?.calendar, it.calendar?.door, it.calendar?.opened, it.calendar?.behind, it.calendar?.theme,
+                        it.calendar?.night, it.calendar?.mid, it.calendar?.accent, it.calendar?.warm, it.calendar?.text,
+                        it.calendar?.daysUntil, it.calendar?.today, it.calendar?.doors, it.calendar?.episodeTitle, it.calendar?.seasonCount))
                 }
         }
         return cursor
@@ -197,7 +207,10 @@ class LauncherProfilesProvider : ContentProvider() {
         val done = runCatching {
             when (action) {
                 LauncherItemAction.WATCHED -> container.mediaServerClient.setPlayed(connection, connection.userId, item, true)
-                LauncherItemAction.REMOVE_RESUME -> container.mediaServerClient.clearResume(connection, connection.userId, item)
+                LauncherItemAction.REMOVE_RESUME -> {
+                    container.mediaServerClient.clearResume(connection, connection.userId, item)
+                    container.localPlaybackStore.dismissNextUp(connection, item)
+                }
             }
         }.isSuccess
         if (done && profile.id == repository.activeProfileId) container.localPlaybackStore.forget(connection, item)
@@ -226,7 +239,8 @@ class LauncherProfilesProvider : ContentProvider() {
     private companion object {
         val COLUMNS = arrayOf("id", "name", "kind", "user", "avatar", "kid")
         val ROW_COLUMNS = arrayOf("row", "kind", "user", "server", "id", "type", "title", "series", "season", "episode",
-            "year", "runtime", "progress", "overview", "wide", "poster", "backdrop", "logo", "community", "critic", "official")
+            "year", "runtime", "progress", "overview", "wide", "poster", "backdrop", "logo", "community", "critic", "official",
+            "calendar", "door", "opened", "behind", "theme", "night", "mid", "accent", "warm", "text", "days_until", "today", "doors", "episode_title", "season_count")
         const val DISCOVER_REQUEST = "discover_request"
         const val DISCOVER_WITHDRAW = "discover_withdraw"
     }

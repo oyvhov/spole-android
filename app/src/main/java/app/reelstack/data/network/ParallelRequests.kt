@@ -31,9 +31,12 @@ internal class LimitedTransport(private val inner: JsonHttpTransport, permits: I
  * [block] for every item at the same time, results in the original order. Each call has its own
  * short-lived threads, so a nested call can never wait for a thread its caller is holding.
  */
-internal fun <T, R> parallelMap(items: List<T>, block: (T) -> R): List<R> {
-    if (items.size <= 1) return items.map(block)
-    val pool = Executors.newFixedThreadPool(minOf(items.size, FEED_PARALLEL_REQUESTS)) { task ->
+internal fun <T, R> parallelMap(items: List<T>, block: (T) -> R): List<R> = parallelMapLimited(items, FEED_PARALLEL_REQUESTS, block)
+
+/** [parallelMap] with at most [workers] at a time. */
+internal fun <T, R> parallelMapLimited(items: List<T>, workers: Int, block: (T) -> R): List<R> {
+    if (items.size <= 1 || workers <= 1) return items.map(block)
+    val pool = Executors.newFixedThreadPool(minOf(items.size, workers)) { task ->
         Thread(task, "spole-request").apply { isDaemon = true }
     }
     try {

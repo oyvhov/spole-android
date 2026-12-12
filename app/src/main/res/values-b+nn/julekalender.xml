@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="julekalender_debug_title">Juledato (feilsøking)</string>
+    <string name="julekalender_debug_reset_title">Nullstill julekalendrane (feilsøking)</string>
+    <string name="julekalender_debug_reset_hint">Alle profilane sine kalenderepisodar blir usette</string>
+    <string name="julekalender_debug_reset_busy">Nullstiller …</string>
+    <string name="julekalender_debug_reset_done">%1$d episodar nullstilte, %2$d feila</string>
+    <string name="julekalender_debug_off">Av</string>
+    <string name="julekalender_debug_nov">nov.</string>
+    <string name="julekalender_debug_des">des.</string>
+    <string name="julekalender_title">Julekalender</string>
+    <string name="julekalender_season_of">Sesong %1$d av %2$d</string>
+    <string name="julekalender_season_year">%1$s · %2$d</string>
+    <string name="julekalender_badge_tomorrow">Ny i morgon</string>
+    <string name="julekalender_badge_caught_up">I rute</string>
+    <string name="julekalender_badge_finished">Fullført</string>
+    <string name="julekalender_door_title">Luke %d</string>
+    <string name="julekalender_state_today">Dagens luke</string>
+    <string name="julekalender_state_opened">Opna</string>
+    <string name="julekalender_state_ready">Klar</string>
+    <string name="julekalender_state_locked">Opnar %s</string>
+    <string name="julekalender_surprise">Ei overrasking</string>
+    <string name="julekalender_progress">%1$d av 24 opna</string>
+    <string name="julekalender_progress_tomorrow">%1$d av 24 opna · Ny i morgon</string>
+    <plurals name="julekalender_doors_ready">
+        <item quantity="one">%d luke klar</item>
+        <item quantity="other">%d luker klare</item>
+    </plurals>
+    <plurals name="julekalender_opens_in">
+        <item quantity="one">Luke %1$d opnar seg om éin dag</item>
+        <item quantity="other">Luke %1$d opnar seg om %2$d dagar</item>
+    </plurals>
+    <string name="julekalender_missing">Denne luka finst ikkje på tenaren</string>
+    <string name="julekalender_open_anyway_title">Opne luke %d no?</string>
+    <string name="julekalender_open_anyway">Opne likevel</string>
+    <string name="julekalender_wait">Vent</string>
+    <string name="julekalender_load_failed">Fekk ikkje henta lukene</string>
+    <string name="julekalender_retry">Prøv igjen</string>
+    <string name="julekalender_open">Opne julekalenderen</string>
+    <string name="julekalender_todays_doors">Dagens luker</string>
+    <plurals name="julekalender_begins_in">
+        <item quantity="one">Om éin dag opnar luke 1</item>
+        <item quantity="other">Om %d dagar opnar luke 1</item>
+    </plurals>
+    <string name="julekalender_minutes">%d min</string>
+    <string name="julekalender_hide_todays">Skjul frå Dagens luker</string>
+    <string name="julekalender_remove_all_continue">Fjern alle julekalendrane frå Hald fram å sjå</string>
+    <string name="julekalender_show_todays">Vis i Dagens luker</string>
+    <string name="julekalender_today_tag">I dag</string>
+    <string name="julekalender_headline_today">Luke %d – i dag</string>
+    <string name="julekalender_card_ready">Luke %d er klar</string>
+    <string name="julekalender_headline_tomorrow_part">i morgon</string>
+    <plurals name="julekalender_headline_in_days">
+        <item quantity="one">om %d dag</item>
+        <item quantity="other">om %d dagar</item>
+    </plurals>
+    <string name="julekalender_all">Alle julekalendrane</string>
+    <plurals name="julekalender_all_count">
+        <item quantity="one">%d kalender</item>
+        <item quantity="other">%d kalendrar</item>
+    </plurals>
+    <string name="julekalender_show_fewer">Vis færre</string>
+    <string name="julekalender_state_started">Påbyrja</string>
+    <string name="julekalender_minutes_left">%d min att</string>
+    <string name="julekalender_removed_continue">Teke ut av Hald fram å sjå</string>
+    <string name="julekalender_nothing_in_continue">Ingenting frå denne kalenderen i Hald fram å sjå</string>
+</resources>

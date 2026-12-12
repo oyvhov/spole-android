@@ -241,7 +241,7 @@ internal fun offlineSettingsSummary(snapshot: OfflineDownloadsSnapshot): String 
 private fun DownloadProgress(progress: Float, modifier: Modifier = Modifier) {
     LinearProgressIndicator(
         progress = { progress },
-        color = MaterialTheme.colorScheme.primary,
+        color = app.reelstack.ui.components.WatchProgressFill,
         trackColor = MaterialTheme.colorScheme.background,
         drawStopIndicator = {},
         gapSize = 0.dp,
@@ -299,13 +299,13 @@ private fun WifiPreference(wifiOnly: Boolean, modifier: Modifier = Modifier, onC
         shape = RoundedCornerShape(ReelLayout.ControlCorner)) {
         Row(Modifier.fillMaxWidth().semantics { contentDescription = label }
             .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(SpoleIcons.Wifi, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Icon(SpoleIcons.Wifi, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Text(stringResource(R.string.offline_wifi), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.offline_wifi_note), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = wifiOnly, onCheckedChange = onChange, modifier = Modifier.testTag("offline-wifi-switch"))
+            app.reelstack.ui.components.SpoleSwitch(wifiOnly, Modifier.testTag("offline-wifi-switch"), onCheckedChange = onChange)
         }
     }
 }

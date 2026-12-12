@@ -1,5 +1,4 @@
 package app.reelstack.ui.screens
-import app.reelstack.ui.components.bleedToEnd
 import app.reelstack.ui.components.SpoleDropdownMenu as DropdownMenu
 import app.reelstack.ui.components.SpoleDropdownMenuItem as DropdownMenuItem
 
@@ -59,15 +58,20 @@ fun LibraryScreen(state: ReelstackUiState, onLoad: (Boolean) -> Unit, onOpen: (S
     onShelfOpen: (String) -> Unit = {}, cardActions: MediaCardActions? = null,
     onSource: (ServiceKind) -> Unit = {}, onCustomize: () -> Unit = {},
     /** How far the television's menu line reaches down. */
-    topInset: Dp = 0.dp) {
+    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp) {
     val sources = state.connections.filter { it.kind in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY) &&
         it.baseUrl.isNotBlank() && it.token.isNotBlank() }.map { it.kind }.distinct()
     key(state.librarySource) {
         // Every page here keeps the television's menu line's room inside its own scroll, so the line leaves with it.
+        // This page has no ReelPage round it to say that the window is a tablet's, so its picture never came there.
+        val large = app.reelstack.ui.theme.LocalTabletCanvas.current ||
+            !app.reelstack.ui.components.isTelevision() && app.reelstack.ui.components.windowLayoutPolicy().useTabletCanvas
+        androidx.compose.runtime.CompositionLocalProvider(app.reelstack.ui.theme.LocalTabletCanvas provides large) {
         Box(Modifier.fillMaxSize()) {
             LibraryContent(state, onLoad, onOpen, onBack, onFilter, onShelfOpen, cardActions, onCustomize,
                 sourcePicker = { if (sources.size > 1) LibrarySourceMenu(state.librarySource, sources, onSource) },
-                menuInset = topInset)
+                menuInset = topInset, bottomInset = bottomInset)
+        }
         }
     }
 }
@@ -102,8 +106,8 @@ private fun LibrarySourceMenu(selected: ServiceKind, sources: List<ServiceKind>,
 private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, onOpen: (String) -> Unit, onBack: () -> Unit,
     onFilter: (app.reelstack.data.model.LibraryFilters) -> Unit,
     onShelfOpen: (String) -> Unit, cardActions: MediaCardActions?, onCustomize: () -> Unit,
-    sourcePicker: @Composable () -> Unit, menuInset: Dp = 0.dp) {
-    BackHandler(state.libraryPath.isNotEmpty() && state.activeSheet == null) { onBack() }
+    sourcePicker: @Composable () -> Unit, menuInset: Dp = 0.dp, bottomInset: Dp = 0.dp) {
+    BackHandler(state.libraryPath.isNotEmpty() && state.activeSheet == null && !state.globalSearchOpen) { onBack() }
     // The library page keeps its place while a library is open, and the remote comes back to the
     // tile it left from rather than to the top of the page.
     val hubList = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -115,12 +119,12 @@ private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, o
     }
     if (smartShelf != null) {
         SmartShelfPage(state, smartShelf, onOpen, onBack, onEdit = { shelfActions?.edit(smartShelf.id) }, onRetry = { onLoad(false) },
-            topInset = menuInset)
+            topInset = menuInset, bottomInset = bottomInset)
         return
     }
     val connected = state.libraryConnection != null
     val tv = LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-    val pageGutter = if (tv) 32.dp else app.reelstack.ui.theme.ReelLayout.Gutter
+    val pageGutter = app.reelstack.ui.theme.ReelLayout.Gutter
     val folders = state.libraryPath.isEmpty()
     val libraryId = state.libraryPath.lastOrNull()?.first.orEmpty()
     val (display, saveDisplay) = rememberLibraryDisplay(if (state.librarySource == ServiceKind.JELLYFIN) libraryId else "emby:$libraryId")
@@ -143,7 +147,7 @@ private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, o
     if (folders) {
         LibraryHub(state, onOpen, onShelfOpen, cardActions, onRetry = { onLoad(false) }, onCustomize = onCustomize,
             sourcePicker = sourcePicker, list = hubList, returnTo = returnTo, onReturned = { returnTo = null },
-            onLeave = { returnTo = it }, topInset = menuInset)
+            onLeave = { returnTo = it }, topInset = menuInset, bottomInset = bottomInset)
         return
     }
     val pageStates = rememberSaveableStateHolder()
@@ -166,7 +170,7 @@ private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, o
         if (menuInset > 0.dp) app.reelstack.ui.LendTopMenuLift(grid)
         LazyVerticalGrid(state = grid,
             columns = if (listView) GridCells.Fixed(1) else GridCells.Adaptive(cell),
-            contentPadding = PaddingValues(start = pageGutter, end = pageGutter, bottom = pageGutter, top = pageGutter + menuInset),
+            contentPadding = PaddingValues(start = pageGutter, end = pageGutter, bottom = pageGutter + bottomInset, top = pageGutter + menuInset),
             horizontalArrangement = Arrangement.spacedBy(if (tv) 20.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .steadyRemoteRows(grid).testTag("library-browser")) {
@@ -218,7 +222,7 @@ private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, o
                 Column(Modifier.padding(bottom = 8.dp).focusRequester(firstContent).then(backToTop)) {
                     LibraryShelfTitle(stringResource(R.string.library_next), cardActions != null)
                     // On a television the shelf runs on under the page's margin to the screen's edge and fades there.
-                    Box(if (tv) Modifier.bleedToEnd(pageGutter) else Modifier) {
+                    app.reelstack.ui.components.RunsToEdge(pageGutter) {
                         ResumeRail(nextItems, onShelfOpen, cardActions, resumeIds = shelfResume.map { it.id }.toSet())
                     }
                 }
@@ -396,7 +400,8 @@ private fun LibraryContent(state: ReelstackUiState, onLoad: (Boolean) -> Unit, o
 @Composable
 private fun LibraryShelfTitle(title: String, hint: Boolean) {
     Column(Modifier.padding(top = 4.dp, bottom = app.reelstack.ui.theme.ReelLayout.SectionBottom)) {
-        Text(title, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
+        Text(title, color = MaterialTheme.colorScheme.onBackground,
+            style = if (app.reelstack.ui.components.isTelevision()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
         if (hint) Text(stringResource(R.string.library_card_hint),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 3.dp))

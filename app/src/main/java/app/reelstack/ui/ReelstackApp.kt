@@ -27,6 +27,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import app.reelstack.ui.components.profileFlightTarget
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -130,6 +134,9 @@ import app.reelstack.ui.theme.motionSpec
 fun ReelstackApp(viewModel: ReelstackViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
+    val julekalenderDate = viewModel.julekalenderDate()
+    // Remembered, so Home still skips when only something else on the root changed.
+    val homeWithCalendarDate = remember(homeState, julekalenderDate) { homeState.copy(julekalenderDate = julekalenderDate) }
     val discoverState by viewModel.discoverUiState.collectAsStateWithLifecycle()
     // A retained projection can be a frame behind the root after an account change.
     if (homeState.sessionScope != state.sessionScope || discoverState.sessionScope != state.sessionScope) {
@@ -173,11 +180,14 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
     var appReadyForBackgroundWork by remember { mutableStateOf(false) }
     // Built once and handed to every rail that shows library cards, so a title offers the same
     // three choices wherever it appears.
+    val calendarsNow by androidx.compose.runtime.rememberUpdatedState(state.julekalendrar)
     val cardActions = remember(viewModel) {
         app.reelstack.ui.screens.MediaCardActions(
             onRemoveFromResume = { viewModel.hideFromResume(it.id) },
             onFavourite = { media, favourite -> viewModel.setMediaFavourite(media.id, favourite) },
             onPlayed = { media, played -> viewModel.setMediaPlayed(media.id, played) },
+            isCalendarEpisode = { app.reelstack.data.julekalender.isJulekalenderEpisode(it, calendarsNow) },
+            onRemoveAllCalendars = viewModel::removeAllJulekalendrarFromContinue,
         )
     }
     val focusManager = LocalFocusManager.current
@@ -197,6 +207,8 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
     val searchPageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val railFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var contentHasFocus by remember { mutableStateOf(false) }
+    // True while one page fades in over another: the page that is leaving still stands there, and still takes focus.
+    var pageChanging by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val selectTab: (AppTab) -> Unit = { tab ->
         // On a television the remote stays on the menu item it chose until the new page takes it. Clearing focus
@@ -303,6 +315,7 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
             ShellBack.CLOSE_GRID -> viewModel.closeDiscoverGrid()
             ShellBack.CLOSE_MY_REQUESTS -> viewModel.closeMyRequests()
             ShellBack.START_TAB -> selectTab(startTab)
+            ShellBack.CLOSE_JULEKALENDER -> viewModel.closeJulekalender()
             null -> Unit
         }
     }
@@ -316,7 +329,14 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
     // A wide window moves navigation to a side rail so the bottom bar does not stretch four
     // icons across a tablet, and so the content column keeps its own width. Measured from the
     // window, not the device configuration, so split-screen is handled correctly.
-    androidx.compose.runtime.CompositionLocalProvider(LocalTopBarCarriesAccount provides topMenu,
+    // The side menu holds search and the profile, on a television and on a tablet with room for the whole menu, so
+    // no page repeats them in its own corner. A short touch window has a small rail without room for them.
+    val shellLayout = app.reelstack.ui.components.windowLayoutPolicy()
+    val fullRail = tvRail && !topMenu || !tvRail && shellLayout.useNavigationRail && !shellLayout.useCompactTouchRail
+    val railCarriesAccount = fullRail && !state.isKidMode && !state.showOnboarding
+    androidx.compose.runtime.CompositionLocalProvider(LocalMenuCarriesAccount provides (topMenu || railCarriesAccount),
+        LocalProfileMenuAtSide provides if (!railCarriesAccount) null else if (tvRail ||
+            app.reelstack.ui.theme.LocalPersonalization.current.sidebarExpanded ?: shellLayout.expandSidebarByDefault) 200.dp else 80.dp,
         LocalTopMenuLift provides menuLift.takeIf { topMenu }) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Ink).onPreviewKeyEvent { event ->
         if (tvRail && !topMenu && event.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
@@ -352,9 +372,14 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
         if (tvRail && !state.isRefreshing && !contentHasFocus && !tvRailFocused && !topHasFocus && state.activeSheet == null)
             moveIntoContent = true
     }
-    LaunchedEffect(moveIntoContent, state.selectedTab, state.showOnboarding, state.libraryLoading, state.isRefreshing) {
-        if (tvRail && moveIntoContent && !state.showOnboarding && state.activeSheet == null) {
+    // While the search lies over the page the remote is in the search; the page takes it back when the search closes.
+    LaunchedEffect(moveIntoContent, state.selectedTab, state.showOnboarding, state.libraryLoading, state.isRefreshing, state.globalSearchOpen) {
+        if (tvRail && moveIntoContent && !state.showOnboarding && state.activeSheet == null && !state.globalSearchOpen) {
             kotlinx.coroutines.delay(240)
+            // The page's remembered target can be a button on the page that is leaving. Focus given to it went
+            // with it, and then fell on whatever stood nearest the corner: the menu, since search became its
+            // first row. So the new page is asked once it stands alone.
+            kotlinx.coroutines.withTimeoutOrNull(600) { androidx.compose.runtime.snapshotFlow { pageChanging }.first { !it } }
             if (contentHasFocus || runCatching { contentFocus.requestFocus() }.getOrDefault(false)) moveIntoContent = false
             // Focus that landed on the menu by itself goes back to the page, even when the page's
             // remembered target is gone.
@@ -375,7 +400,12 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            // A passing message is said in the app's own dark; the library's default was the one white slab in it.
+            snackbarHost = { SnackbarHost(snackbarHostState) { message ->
+                androidx.compose.material3.Snackbar(message, shape = RoundedCornerShape(16.dp),
+                    containerColor = app.reelstack.ui.theme.SurfaceRaised, contentColor = app.reelstack.ui.theme.Text,
+                    actionColor = Primary, dismissActionContentColor = app.reelstack.ui.theme.Muted)
+            } },
             bottomBar = {
                 if (!state.showOnboarding && !wideWindow) ReelstackBottomBar(
                     selectedTab = highlightedTab,
@@ -384,8 +414,16 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                 )
             },
         ) { paddingValues ->
-            Row(Modifier.fillMaxSize().appScaffoldPadding(paddingValues)) {
-            if (showRail) {
+            // A tablet's pages run on behind the system's bars: the picture on Home reaches the top of the glass, and a
+            // list fades into the edge instead of being cut above the gesture line. Each page keeps its own controls clear.
+            val pageBleeds = showRail && !tvRail
+            val pageTop = if (pageBleeds) paddingValues.calculateTopPadding() else 0.dp
+            val pageBottom = if (pageBleeds) paddingValues.calculateBottomPadding() else 0.dp
+            val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            Row(Modifier.fillMaxSize().then(if (pageBleeds) Modifier.padding(start = paddingValues.calculateStartPadding(layoutDirection),
+                end = paddingValues.calculateEndPadding(layoutDirection)).consumeWindowInsets(paddingValues)
+                else Modifier.appScaffoldPadding(paddingValues))) {
+            if (showRail) Box(Modifier.padding(top = pageTop, bottom = pageBottom).zIndex(1f)) {
                 SidebarSlot(if (tvRail) false else expandedRail, hidden = tvRail && personalization.hideTvSidebar) {
                 ReelstackNavigationRail(
                     selectedTab = highlightedTab,
@@ -429,10 +467,26 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                         if (tvRail) { tvRailFocused = false; moveIntoContent = true }
                     },
                     onExpandedChange = { preferences.personalization = personalization.copy(sidebarExpanded = it) },
+                    onSearch = if (railCarriesAccount) {
+                        { if (tvRail) { tvRailFocused = false; moveIntoContent = true }; viewModel.openGlobalSearch() }
+                    } else null,
+                    profile = if (railCarriesAccount) {
+                        val account = homeState.preferredHomeAccount()
+                        val connection = state.connections.firstOrNull { it.kind == account?.source }
+                        val watching = state.profiles.firstOrNull { it.id == state.activeProfileId && state.activeProfileId.isNotBlank() }?.name
+                        RailProfile(
+                            name = watching ?: account?.displayName ?: stringResource(R.string.profile_switch_title),
+                            picture = {
+                                app.reelstack.ui.components.AccountAvatar(account, connection, Modifier.requiredSize(28.dp).profileFlightTarget(inMenu = true))
+                            },
+                            onClick = viewModel::openProfileSwitcher,
+                        )
+                    } else null,
                 )
                 }
             }
-            val menuInset = if (topMenu) topBarHeight else 0.dp
+            val menuInset = if (topMenu) topBarHeight else pageTop
+            val pageInsets = if (pageBleeds) PaddingValues(bottom = pageBottom) else screenInsets
             Box(Modifier.weight(1f).fillMaxSize()
                 .focusRequester(contentFocus).focusRestorer()
                 .focusProperties { onEnter = { if (state.globalSearchOpen) cancelFocusChange() } }
@@ -465,6 +519,8 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
             SharedTransitionLayout {
             val motion = app.reelstack.ui.theme.LocalMotionEnabled.current
             val navigation = updateTransition(state.selectedTab, label = "navigation-state")
+            val changing = navigation.currentState != navigation.targetState
+            androidx.compose.runtime.SideEffect { pageChanging = changing }
             navigation.AnimatedContent(
                 // A true crossfade: the new page fades in over the old one, and the old one stays fully
                 // opaque until the new is, then goes. The earlier pair (a quick fade-out beside a slower
@@ -486,17 +542,21 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                 tabStates.SaveableStateProvider(tab) {
                 when (tab) {
                     AppTab.HOME -> HomeScreen(
-                        state = homeState,
+                        state = homeWithCalendarDate,
                         presentSince = homePresentSince,
                         backToTop = !state.globalSearchOpen && state.activeSheet == null,
                         topInset = menuInset,
-                        contentPadding = screenInsets,
+                        contentPadding = pageInsets,
                         onSessionClick = { viewModel.openSheet(AppSheet.SessionDetails(it)) },
                         onPlaybackToggle = viewModel::togglePlayback,
                         onMediaClick = viewModel::openIncomingDetails,
                         onLibraryClick = viewModel::openLibraryDetails,
                         onUpcomingClick = viewModel::openUpcomingDetails,
                         onCalendarClick = { viewModel.openSheet(AppSheet.UpcomingCalendar) },
+                        onJulekalenderClick = viewModel::openJulekalender,
+                        onJulekalenderVisible = { viewModel.loadJulekalendrar() },
+                        onJulekalenderRemoveFromContinue = viewModel::removeJulekalenderFromContinue,
+                        onJulekalenderHide = viewModel::hideJulekalender,
                         onRefresh = { viewModel.refreshLiveData(userInitiated = true) },
                         onAccountClick = viewModel::openProfileSwitcher,
                         onDiscoverClick = viewModel::openRecommendationDetails,
@@ -505,17 +565,17 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                         // Search opens from the icon beside the profile on every touch layout. The
                         // line under the header is the owner's choice, and off unless chosen.
                         showSearch = !topMenu && windowLayout.showHomeSearch && personalization.showHomeSearchBar,
-                        showSearchIcon = !tvRail && !state.isKidMode,
+                        showSearchIcon = !tvRail && !state.isKidMode && !railCarriesAccount,
                         showBrand = !showRail && !topMenu,
                         cardActions = cardActions,
                     )
-                    AppTab.DISCOVER -> BelowMenu(menuInset) { if (state.myRequestsOpen) app.reelstack.ui.screens.MyRequestsScreen(state, screenInsets,
+                    AppTab.DISCOVER -> BelowMenu(menuInset) { if (state.myRequestsOpen) app.reelstack.ui.screens.MyRequestsScreen(state, pageInsets,
                         onOpen = viewModel::openActivityDetails, onBack = viewModel::closeMyRequests,
                         onLoadOlder = { viewModel.loadRequestHistory(true) }, onEvent = viewModel::openActivityDetails,
                         onFocusRequest = viewModel::focusRequestTitle)
                     else DiscoverScreen(
                         state = discoverState,
-                        contentPadding = screenInsets,
+                        contentPadding = pageInsets,
                         onSearch = viewModel::setSearchQuery,
                         onDetails = viewModel::openDiscoverDetails,
                         hubActions = app.reelstack.ui.screens.DiscoverHubActions(
@@ -538,11 +598,11 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                         { id -> viewModel.openLibraryEntry(id); if (tvRail) moveIntoContent = true }, viewModel::libraryBack, viewModel::filterLibrary,
                         onShelfOpen = viewModel::openLibraryDetails, cardActions = cardActions,
                         onSource = viewModel::selectLibrarySource, onCustomize = viewModel::openLibraryChoices,
-                        topInset = menuInset)
+                        topInset = menuInset, bottomInset = pageBottom)
                     AppTab.DOWNLOADS -> BelowMenu(menuInset) { app.reelstack.ui.screens.OfflineDownloadsScreen(
                         snapshot = state.offlineDownloads,
                         wifiOnly = state.wifiOnly,
-                        contentPadding = screenInsets,
+                        contentPadding = pageInsets,
                         onWifiOnlyChange = viewModel::setWifiOnly,
                         onPauseAll = viewModel::pauseOfflineDownloads,
                         onResumeAll = viewModel::resumeOfflineDownloads,
@@ -559,7 +619,7 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
                     ) }
                     AppTab.SETTINGS -> BelowMenu(menuInset) { SettingsScreen(
                         state = state,
-                        contentPadding = screenInsets,
+                        contentPadding = pageInsets,
                         onConnectionClick = { viewModel.openSheet(AppSheet.ConnectionEditor(it)) },
                         onNotificationsChange = viewModel::setNotifications,
                         onWifiOnlyChange = viewModel::setWifiOnly,
@@ -589,6 +649,10 @@ fun ReelstackApp(viewModel: ReelstackViewModel) {
             }
             }
             }
+            // The clock and the signal marks stay readable over a picture, and over whatever scrolls up behind them.
+            if (pageBleeds && state.selectedTab in setOf(AppTab.HOME, AppTab.LIBRARY)) Box(Modifier.fillMaxWidth().height(pageTop + 12.dp)
+                .testTag("status-bar-shade").background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Ink.copy(alpha = .82f), .6f to Ink.copy(alpha = .6f), 1f to Color.Transparent)))
             // Dims the page behind the expanded television menu; it only paints, so focus and clicks pass through.
             RailScrim(tvRail && showRail && expandedRail, Modifier.matchParentSize())
             }
@@ -767,8 +831,8 @@ internal fun ReelstackBottomBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Primary,
-                        selectedTextColor = Primary,
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
                         indicatorColor = SurfaceRaised,
                         unselectedIconColor = app.reelstack.ui.theme.Muted,
                         unselectedTextColor = app.reelstack.ui.theme.Muted,
@@ -798,6 +862,8 @@ internal fun ReelstackNavigationRail(
     modifier: Modifier = Modifier,
     compactTouch: Boolean = false,
     smartShelves: List<app.reelstack.data.model.SmartShelf> = emptyList(),
+    onSearch: (() -> Unit)? = null,
+    profile: RailProfile? = null,
 ) = AppNavigationRail(
     selectedTab = selectedTab,
     onSelect = onSelect,
@@ -812,6 +878,8 @@ internal fun ReelstackNavigationRail(
     modifier = modifier,
     compactTouch = compactTouch,
     smartShelves = smartShelves,
+    onSearch = onSearch,
+    profile = profile,
 )
 
 /** Children only add the safe area that the scaffold has not already applied. */
@@ -827,5 +895,6 @@ internal fun CompactTouchNavigation(selectedTab: AppTab, onSelect: (AppTab) -> U
 /** A page without a picture under the television's menu line starts below it, so nothing that scrolls passes behind the words. */
 @androidx.compose.runtime.Composable
 private fun BelowMenu(inset: androidx.compose.ui.unit.Dp, content: @androidx.compose.runtime.Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(top = inset).then(if (inset > 0.dp) Modifier.softTopEdge() else Modifier)) { content() }
+    val television = app.reelstack.ui.components.isTelevision()
+    Box(Modifier.fillMaxSize().padding(top = inset).then(if (inset > 0.dp && television) Modifier.softTopEdge() else Modifier)) { content() }
 }

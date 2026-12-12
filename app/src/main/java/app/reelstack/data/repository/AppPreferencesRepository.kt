@@ -86,6 +86,7 @@ class AppPreferencesRepository(context: Context) {
             lightweightTv = preferences.getBoolean("lightweight_tv", false),
             tvMenuStyle = app.reelstack.data.model.TvMenuStyle.decode(preferences.getString("tv_menu_style", null),
                 preferences.getBoolean("hide_tv_sidebar", false)),
+            tvHomeStyle = app.reelstack.data.model.TvHomeStyle.decode(preferences.getString("tv_home_style", null)),
             sidebarExpanded = if (preferences.contains("sidebar_expanded")) preferences.getBoolean("sidebar_expanded", true) else null,
             menuOrder = preferences.getString("menu_order", null)?.split(',') ?: app.reelstack.data.model.DEFAULT_MENU,
             hiddenMenuItems = preferences.getStringSet("menu_hidden", emptySet()).orEmpty().toSet(),
@@ -136,6 +137,7 @@ class AppPreferencesRepository(context: Context) {
             putBoolean("lightweight_tv", value.lightweightTv)
             putBoolean("hide_tv_sidebar", value.hideTvSidebar)
             putString("tv_menu_style", value.tvMenuStyle.name)
+            putString("tv_home_style", value.tvHomeStyle.name)
             value.sidebarExpanded?.let { putBoolean("sidebar_expanded", it) } ?: remove("sidebar_expanded")
             putString("menu_order", value.menuOrder.joinToString(","))
             putStringSet("menu_hidden", value.hiddenMenuItems.intersect(app.reelstack.data.model.DEFAULT_MENU.toSet()) - value.requiredMenu())
@@ -175,7 +177,7 @@ class AppPreferencesRepository(context: Context) {
 
     fun observePersonalization(onChange: (app.reelstack.data.model.Personalization) -> Unit): () -> Unit {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in setOf("app_label", "watch_next_enabled", "subtitle_style", "library_card_names", "accent_palette", "artwork_size", "auto_resume", "sidebar_expanded", "hide_tv_sidebar", "tv_menu_style", "menu_order", "menu_hidden",
+            if (key in setOf("app_label", "watch_next_enabled", "subtitle_style", "library_card_names", "accent_palette", "artwork_size", "auto_resume", "sidebar_expanded", "hide_tv_sidebar", "tv_menu_style", "tv_home_style", "menu_order", "menu_hidden",
                     "menu_downloads", "home_search_bar",
                     "show_next_up", "combine_continue", "show_hero", "slow_startup",
                     "visual_theme", "artwork_corners", "focus_style", "high_contrast",
@@ -282,6 +284,25 @@ class AppPreferencesRepository(context: Context) {
         preferences.edit { putString(smartShelvesKey(profileId), app.reelstack.data.model.SmartShelf.encodeAll(shelves)) }
     }
 
+    /** Calendars a profile has hidden from Home's "Dagens luker", as calendar key ids. Other profiles are unaffected. */
+    fun hiddenJulekalendrar(profileId: String): Set<String> =
+        preferences.getStringSet(hiddenJulekalendrarKey(profileId), emptySet()).orEmpty().toSet()
+
+    fun setHiddenJulekalendrar(profileId: String, keys: Set<String>) {
+        preferences.edit { putStringSet(hiddenJulekalendrarKey(profileId), keys.toSet()) }
+    }
+
+    private fun hiddenJulekalendrarKey(profileId: String): String =
+        "julekalender_hidden_" + searchHistoryKey(profileId).removePrefix("search_history_")
+
+    /** Developer override of "today" for the advent calendar. Only ever read in debug builds and calendar test builds. */
+    val debugJuleDate: java.time.LocalDate?
+        get() = preferences.getString(KEY_DEBUG_JULE_DATE, null)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+
+    fun setDebugJuleDate(date: java.time.LocalDate?) {
+        preferences.edit { if (date == null) remove(KEY_DEBUG_JULE_DATE) else putString(KEY_DEBUG_JULE_DATE, date.toString()) }
+    }
+
     private fun smartShelvesKey(profileId: String): String =
         "smart_shelves_" + searchHistoryKey(profileId).removePrefix("search_history_")
 
@@ -352,6 +373,7 @@ class AppPreferencesRepository(context: Context) {
 
     private companion object {
         const val KEY_HOME_LAYOUT = "home_layout"
+        const val KEY_DEBUG_JULE_DATE = "debug_jule_date"
         const val KEY_NOTIFICATIONS = "notifications_enabled"
         const val KEY_WIFI_ONLY = "wifi_only"
         const val KEY_HOME_SECTIONS = "home_sections"

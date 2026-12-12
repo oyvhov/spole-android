@@ -71,7 +71,8 @@ class HomeTvRowLineTest {
             ReelstackTheme {
                 val input = androidx.compose.ui.platform.LocalInputModeManager.current
                 androidx.compose.runtime.SideEffect { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
-                CompositionLocalProvider(LocalPersonalization provides Personalization(showHero = true)) {
+                CompositionLocalProvider(LocalPersonalization provides Personalization(showHero = true,
+                    tvHomeStyle = app.reelstack.data.model.TvHomeStyle.HERO)) {
                     HomeScreen(state, PaddingValues(0.dp), {}, {}, {}, {}, {}, {}, {}, showSearch = false)
                 }
             }

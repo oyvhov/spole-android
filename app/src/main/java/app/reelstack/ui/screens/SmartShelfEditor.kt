@@ -129,9 +129,9 @@ internal fun SmartShelfEditorDialog(editor: SmartShelfEditor, actions: SmartShel
             shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .16f), CircleShape),
+                    Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CircleShape),
                         contentAlignment = Alignment.Center) {
-                        Icon(draft.icon.vector(), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(draft.icon.vector(), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(if (editor.isNew) R.string.smart_shelf_new else R.string.smart_shelf_edit),

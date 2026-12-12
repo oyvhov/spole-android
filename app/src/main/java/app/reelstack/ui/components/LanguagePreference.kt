@@ -42,7 +42,7 @@ fun LanguagePreference(compact: Boolean = false) {
         SpoleChoiceDialog(stringResource(R.string.language_title), { expanded = false }, icon = SpoleIcons.Language) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppLanguage.entries.forEach { language ->
-                        SpoleChoiceRow(languageLabel(language), selected == language, icon = SpoleIcons.Language) {
+                        SpoleChoiceRow(languageLabel(language), selected == language) {
                                 expanded = false
                                 AppLanguages.select(context, language)
                         }

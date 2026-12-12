@@ -339,7 +339,8 @@ class MediaServerClient(
         response.requireSuccess(connection.kind)
         return ServicePayloadParser.playbackSessions(response.body)
             .filter { (all || it.userId == ownId) && it.deviceId != deviceId }.map { item ->
-            item.copy(artworkUrl = item.artworkItemId?.let { artworkUrl(connection, it) })
+            item.copy(artworkUrl = item.artworkItemId?.let { artworkUrl(connection, it) },
+                backdropUrl = item.backdropPath?.let { EndpointValidator.resolve(connection.baseUrl, it) })
         }
     }
 
@@ -369,12 +370,18 @@ class MediaServerClient(
         connection: ServiceConnection,
         access: ViewerAccess = localAccess(connection),
         rowLibraries: ((HomeRowKind, RemoteLibraryView) -> Boolean)? = null,
+        /**
+         * Called once the library rows are in, before the release walk is done. That walk reads a
+         * whole film library page by page, and on a slow server the rows waited ten seconds for it.
+         * The feed it gets has no releases; the returned one has everything.
+         */
+        onRows: ((MediaServerFeed) -> Unit)? = null,
     ): MediaServerFeed {
         // Every request of one feed shares a small budget, however the work below is split up.
         if (transport !is LimitedTransport) {
             return MediaServerClient(LimitedTransport(transport, FEED_PARALLEL_REQUESTS), deviceId,
                 if (rowLibraries == null) includeLibrary else DEFAULT_LIBRARY_FILTER)
-                .feed(connection, access, rowLibraries)
+                .feed(connection, access, rowLibraries, onRows)
         }
         fun List<RemoteLibraryView>.forRow(kind: HomeRowKind) =
             if (rowLibraries == null) this else filter { rowLibraries(kind, it) }
@@ -404,16 +411,43 @@ class MediaServerClient(
         val encodedUserId = userId?.let(::encodePathSegment)
         // Each row asks every library it covers; the rows, and the libraries inside each row, are
         // fetched at the same time. This used to be about twenty requests one after another.
-        val rows = concurrently(listOf<() -> Result<List<RemoteLibraryItem>>>(
-            { runCatching { latestAcrossLibraries(connection, encodedUserId, "Movie", false, viewsResult.getOrThrow().forRow(HomeRowKind.NEW_MOVIES)) } },
-            { runCatching { latestAcrossLibraries(connection, encodedUserId, "Episode", false, viewsResult.getOrThrow().forRow(HomeRowKind.NEW_SERIES)) } },
-            { runCatching { resume(connection, requireNotNull(encodedUserId) { "profile id missing" }, viewsResult.getOrThrow().forRow(HomeRowKind.CONTINUE_WATCHING)) } },
+        // The release walk runs beside them and the rows are handed on without waiting for it.
+        // Rows first: a transport that takes one call at a time then still answers them first.
+        val (rows, releasesResult) = concurrentPair(
+            {
+                val rows = concurrently(listOf<() -> Result<List<RemoteLibraryItem>>>(
+                    { runCatching { latestAcrossLibraries(connection, encodedUserId, "Movie", false, viewsResult.getOrThrow().forRow(HomeRowKind.NEW_MOVIES)) } },
+                    { runCatching { latestAcrossLibraries(connection, encodedUserId, "Episode", false, viewsResult.getOrThrow().forRow(HomeRowKind.NEW_SERIES)) } },
+                    { runCatching { resume(connection, requireNotNull(encodedUserId) { "profile id missing" }, viewsResult.getOrThrow().forRow(HomeRowKind.CONTINUE_WATCHING)) } },
+                    { runCatching { nextUp(connection, requireNotNull(encodedUserId), viewsResult.getOrThrow().forRow(HomeRowKind.NEXT_UP)) } },
+                    { runCatching { favourites(connection, requireNotNull(encodedUserId), viewsResult.getOrThrow().forRow(HomeRowKind.FAVOURITES)) } },
+                )) { it() }
+                // A server that answered nothing gets no early rows: they would empty what is on screen.
+                val answered = sessionsResult.isSuccess || rows[0].isSuccess || rows[1].isSuccess
+                if (answered) onRows?.let { deliver ->
+                    try { deliver(assembleFeed(connection, userId, sessionsResult, sessions, warnings, rows, null)) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { /* The full feed still arrives. */ }
+                }
+                rows
+            },
             { runCatching { releasedAcrossLibraries(connection, requireNotNull(encodedUserId), viewsResult.getOrThrow().forRow(HomeRowKind.RECENT_RELEASES)) } },
-            { runCatching { nextUp(connection, requireNotNull(encodedUserId), viewsResult.getOrThrow().forRow(HomeRowKind.NEXT_UP)) } },
-            { runCatching { favourites(connection, requireNotNull(encodedUserId), viewsResult.getOrThrow().forRow(HomeRowKind.FAVOURITES)) } },
-        )) { it() }
+        )
+        return assembleFeed(connection, userId, sessionsResult, sessions, warnings, rows, releasesResult)
+    }
+
+    /** One feed from the rows; [releasesResult] is null for the early feed that has none yet. */
+    private fun assembleFeed(
+        connection: ServiceConnection,
+        userId: String?,
+        sessionsResult: Result<List<RemotePlayback>>,
+        sessions: List<RemotePlayback>,
+        earlierWarnings: List<LocalizedText>,
+        rows: List<Result<List<RemoteLibraryItem>>>,
+        releasesResult: Result<List<RemoteLibraryItem>>?,
+    ): MediaServerFeed {
+        val warnings = earlierWarnings.toMutableList()
         val (moviesResult, seriesResult, resumeResult) = rows
-        val releasesResult = rows[3]
 
         val movies = moviesResult.getOrElse {
             warnings += LocalizedText(R.string.warn_recent_movies_unavailable)
@@ -427,18 +461,18 @@ class MediaServerClient(
             warnings += LocalizedText(R.string.warn_resume_unavailable)
             emptyList()
         }
-        val nextUp = rows[4].getOrElse {
+        val nextUp = rows[3].getOrElse {
             warnings += LocalizedText(R.string.warn_next_up_unavailable)
             emptyList()
         }
         // Favourites are an extra: a server that cannot answer must not cost the whole feed.
-        val favourites = rows[5].getOrDefault(emptyList())
+        val favourites = rows[4].getOrDefault(emptyList())
 
         if (userId == null && connection.kind == ServiceKind.EMBY) {
             warnings += LocalizedText(R.string.warn_emby_profile_id)
         }
         val anyFeedCallSucceeded = sessionsResult.isSuccess || moviesResult.isSuccess || seriesResult.isSuccess
-        if (!anyFeedCallSucceeded) {
+        if (!anyFeedCallSucceeded && releasesResult != null) {
             verifyConnection(connection)
             warnings += LocalizedText(R.string.warn_media_parts_unavailable)
         }
@@ -451,10 +485,10 @@ class MediaServerClient(
             nextUp = nextUp,
             favourites = favourites,
             warnings = warnings.distinct(),
-            recentReleases = releasesResult.getOrDefault(emptyList()).filter { it.mediaType == "Episode" }
+            recentReleases = releasesResult?.getOrDefault(emptyList()).orEmpty().filter { it.mediaType == "Episode" }
                 .mapNotNull { libraryRelease(it, connection.kind, ReleaseWindow()) },
-            releasesFailed = releasesResult.isFailure,
-            releaseCandidates = releasesResult.getOrDefault(emptyList()).filter { it.mediaType == "Movie" && it.available },
+            releasesFailed = releasesResult?.isFailure == true,
+            releaseCandidates = releasesResult?.getOrDefault(emptyList()).orEmpty().filter { it.mediaType == "Movie" && it.available },
         )
     }
 
@@ -784,7 +818,7 @@ class MediaServerClient(
                 "&ExcludeItemTypes=BoxSet&CollapseBoxSetItems=false&StartIndex=0&Limit=$resultLimit" +
                 parentId?.let { "&ParentId=${encodePathSegment(it)}" }.orEmpty() +
                 shelfOrder(shelf.sort) + (if (shelf.unwatched) "&IsPlayed=false" else "") + filter +
-                "&Fields=Overview,Genres,ProviderIds,DateCreated,ChildCount,RecursiveItemCount,$LIBRARY_RATING_FIELDS" +
+                "&Fields=Overview,Genres,ProviderIds,DateCreated,ChildCount,RecursiveItemCount,$LIBRARY_RATING_FIELDS${releaseDateFields(connection)}" +
                 "&EnableUserData=true&EnableImages=true&ImageTypeLimit=1&EnableImageTypes=Primary,Thumb,Backdrop,Logo,Banner&IsMissing=false"
             val paths = if (connection.kind == ServiceKind.EMBY)
                 listOf("Users/${encodePathSegment(user)}/Items?$query", "Items?$query")
@@ -846,6 +880,62 @@ class MediaServerClient(
     }
 
     /**
+     * Series that may hold Christmas calendars: [confident] from a calendar folder («Julekalendere»), which count as
+     * they are; [folderOnly] from the rest of the Christmas library, which the caller still checks by id or name.
+     */
+    data class JulekalenderFinds(val confident: List<RemoteLibraryItem>, val folderOnly: List<RemoteLibraryItem>)
+
+    /** The series that might hold advent calendars, without duplicates. See [julekalenderFinds]. */
+    fun julekalenderSeries(connection: ServiceConnection): List<RemoteLibraryItem> =
+        julekalenderFinds(connection).let { (it.confident + it.folderOnly).distinctBy(RemoteLibraryItem::id) }
+
+    /**
+     * Calendars come only from the household's Christmas collection: every series in a library whose name speaks of
+     * Christmas («Julesamling»), and every series in a folder that looks like a calendar collection («Julekalendere»),
+     * wherever it is. Nothing else on the server is asked about, so a 24-episode season elsewhere («Skal vi danse»)
+     * never becomes a calendar. A question that fails is skipped; all failing throws. Folder search also matches
+     * per-episode release folders, so only folders with at least two children are expanded, the five largest at most.
+     */
+    fun julekalenderFinds(connection: ServiceConnection): JulekalenderFinds {
+        require(connection.kind in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY))
+        val user = connection.userId.takeIf(String::isNotBlank) ?: currentUserId(connection)
+        require(!user.isNullOrBlank()) { "caller must pass a profile id" }
+        fun query(filter: String): List<RemoteLibraryItem> {
+            val query = "userId=${encodePathSegment(user)}&Recursive=true$filter" +
+                "&ExcludeItemTypes=BoxSet&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending" +
+                "&Fields=Overview,Genres,ProviderIds,DateCreated,ChildCount,RecursiveItemCount,$LIBRARY_RATING_FIELDS${releaseDateFields(connection)}" +
+                "&EnableUserData=true&EnableImages=true&ImageTypeLimit=1&EnableImageTypes=Primary,Thumb,Backdrop,Logo,Banner&IsMissing=false"
+            val paths = if (connection.kind == ServiceKind.EMBY)
+                listOf("Users/${encodePathSegment(user)}/Items?$query", "Items?$query")
+            else listOf("Items?$query")
+            return getItems(connection, paths, via = patientTransport)
+        }
+        var failure: Throwable? = null
+        var answered = false
+        fun <T> attempt(ask: () -> List<T>): List<T> {
+            val result = runCatching(ask)
+            result.exceptionOrNull()?.let {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                failure = it
+            }
+            if (result.isSuccess) answered = true
+            return result.getOrDefault(emptyList())
+        }
+        val libraries = attempt { libraryViews(connection, user) }.filter { isChristmasLibrary(it.name) }
+        val inLibraries = libraries.flatMap { attempt { query("&ParentId=${encodePathSegment(it.id)}&IncludeItemTypes=Series") } }
+        val folders = attempt { query("&IncludeItemTypes=Folder&SearchTerm=julekalend") }
+            .filter { (it.childCount ?: 0) >= 2 }
+            .sortedByDescending { it.childCount }.take(5)
+        val inFolders = folders.flatMap { attempt { query("&ParentId=${encodePathSegment(it.id)}&IncludeItemTypes=Series") } }
+        if (!answered) throw requireNotNull(failure)
+        // A calendar folder holds calendars, whatever they are called. The rest of the Christmas library is only a
+        // candidate: the caller keeps known calendars and Christmas names, so a 26-episode children's series there
+        // («Tracey McBean») stays out.
+        val folderIds = inFolders.mapTo(HashSet()) { it.id }
+        return JulekalenderFinds(inFolders.distinctBy { it.id }, inLibraries.distinctBy { it.id }.filter { it.id !in folderIds })
+    }
+
+    /**
      * The seasons of a series and the episodes of a season.
      *
      * A series page that can only say "choose an episode" and then hand the job to the player is a
@@ -858,7 +948,7 @@ class MediaServerClient(
         require(connection.kind == ServiceKind.JELLYFIN || connection.kind == ServiceKind.EMBY)
         val user = encodePathSegment(requireNotNull(ownUserId(connection)) { "Profil-ID manglar" })
         val series = encodePathSegment(seriesId)
-        val fields = "&EnableUserData=true&Fields=Overview,ChildCount,$LIBRARY_RATING_FIELDS&EnableImages=true&ImageTypeLimit=1"
+        val fields = "&EnableUserData=true&Fields=Overview,ChildCount,$LIBRARY_RATING_FIELDS${releaseDateFields(connection)}&EnableImages=true&ImageTypeLimit=1"
         return getItems(connection, listOf(
             "Shows/$series/Seasons?userId=$user$fields",
             "Items?userId=$user&ParentId=$series&IncludeItemTypes=Season&SortBy=IndexNumber$fields",
@@ -868,8 +958,9 @@ class MediaServerClient(
     fun episodes(connection: ServiceConnection, seriesId: String, seasonId: String): List<RemoteLibraryItem> {
         require(connection.kind == ServiceKind.JELLYFIN || connection.kind == ServiceKind.EMBY)
         val user = encodePathSegment(requireNotNull(ownUserId(connection)) { "Profil-ID manglar" })
-        val fields = "&EnableUserData=true&Fields=Overview,PremiereDate,$LIBRARY_RATING_FIELDS&EnableImages=true&ImageTypeLimit=2" +
-            "&EnableImageTypes=Primary,Thumb,Backdrop"
+        val lastPlayedField = if (connection.kind == ServiceKind.EMBY) ",UserDataLastPlayedDate" else ""
+        val fields = "&EnableUserData=true&Fields=Overview,$LIBRARY_RATING_FIELDS${releaseDateFields(connection)}$lastPlayedField" +
+            "&EnableImages=true&ImageTypeLimit=2&EnableImageTypes=Primary,Thumb,Backdrop"
         // An empty answer counts as a failure here, not as "this season is empty". `getItems` stops
         // at the first route that replies at all, and a server that answers the show-scoped route
         // with 200 and nothing in it would otherwise hide a season that the generic item query can
@@ -916,6 +1007,10 @@ class MediaServerClient(
         }
     }
 
+    // Emby exposes these as optional fields. Jellyfin includes them in the standard item response.
+    private fun releaseDateFields(connection: ServiceConnection) =
+        if (connection.kind == ServiceKind.EMBY) ",PremiereDate,ProductionYear" else ""
+
     private fun ownUserId(connection: ServiceConnection): String? = connection.userId.takeIf(String::isNotBlank)
         ?: runCatching { currentUserId(connection) }.getOrNull()
         ?: runCatching { preferredAvailableUserId(connection) }.getOrNull()
@@ -930,7 +1025,10 @@ class MediaServerClient(
 
         if (relevant.isEmpty()) return emptyList()
         val groups = concurrently(relevant.flatMap { view -> listOf("Movie", "Episode").filter { view.supports(it) }.map { view to it } }) { (view, type) ->
-            val dateQuery = if (type == "Episode") "&MinPremiereDate=${window.start}&MaxPremiereDate=${window.today}T23:59:59Z" else ""
+            // Seerr only counts a film whose premiere is under a year old (see seerrReleases), so the
+            // walk need not read the films before that. Half a year more covers a later local premiere.
+            val dateQuery = if (type == "Episode") "&MinPremiereDate=${window.start}&MaxPremiereDate=${window.today}T23:59:59Z"
+                else "&MinPremiereDate=${window.today.minusMonths(18)}"
             val query = "ParentId=${encodePathSegment(view.id)}&Recursive=true&IncludeItemTypes=$type" +
                 "&SortBy=DateCreated&SortOrder=Descending&Limit=100&IsMissing=false&IsVirtualUnaired=false" + dateQuery +
                 "&Fields=Overview,Genres,ProviderIds,PrimaryImageAspectRatio,$LIBRARY_RATING_FIELDS&EnableImages=true&EnableUserData=false"
@@ -1690,4 +1788,10 @@ internal fun busyMessage(kind: ServiceKind, retryAfterSeconds: Long?): Localized
         LocalizedText(R.string.err_oppteken_sekund, kind.displayName, retryAfterSeconds)
     else ->
         LocalizedText(R.string.err_oppteken_minutt, kind.displayName, retryAfterSeconds / 60)
+}
+
+/** A library that holds the household's Christmas collection: its name speaks of Christmas («Julesamling», «Jul»). */
+internal fun isChristmasLibrary(name: String): Boolean {
+    val lower = name.lowercase(java.util.Locale.ROOT)
+    return lower.contains("jul") || lower.contains("christmas")
 }

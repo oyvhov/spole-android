@@ -49,7 +49,7 @@ internal class PendingLauncherOpen private constructor(
             val kind = intent.getStringExtra("launcher_kind") ?: return null
             val user = intent.getStringExtra("launcher_user") ?: return null
             val action = intent.getStringExtra("launcher_action") ?: return null
-            if (kind !in setOf("JELLYFIN", "EMBY") || action !in setOf("PLAY", "DETAILS", "LIBRARY", "PROFILE", "DISCOVER")) return null
+            if (kind !in setOf("JELLYFIN", "EMBY") || action !in setOf("PLAY", "DETAILS", "LIBRARY", "PROFILE", "DISCOVER", "JULEKALENDER")) return null
             if (action == "PROFILE") {
                 val link = LauncherLinks.parse("spole://profile?kind=${kind.lowercase(java.util.Locale.ROOT)}&user=$user") ?: return null
                 if (link.userId != user) return null
@@ -62,6 +62,14 @@ internal class PendingLauncherOpen private constructor(
                     "&type=$type&tmdb=$tmdb") ?: return null
                 // The parser checks type and tmdb; the round trip rejects anything it decoded or dropped.
                 if (link.userId != user || link.discover != id) return null
+                return PendingLauncherOpen(link, repository.captureSession(), intent.getStringExtra("launcher_switch_profile"))
+            }
+            if (action == "JULEKALENDER") {
+                val series = intent.getStringExtra("launcher_series") ?: return null
+                val season = intent.getIntExtra("launcher_season", 0)
+                val link = LauncherLinks.parse("spole://julekalender?kind=${kind.lowercase(java.util.Locale.ROOT)}&user=$user" +
+                    "&series=$series&season=$season") ?: return null
+                if (link.userId != user || link.itemId != series || link.season != season) return null
                 return PendingLauncherOpen(link, repository.captureSession(), intent.getStringExtra("launcher_switch_profile"))
             }
             val library = action == "LIBRARY"

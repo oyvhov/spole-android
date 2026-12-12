@@ -1,7 +1,18 @@
 package app.reelstack.ui
 
+import app.reelstack.R
 import app.reelstack.data.model.LibraryMedia
 import app.reelstack.data.model.ServiceKind
+import app.reelstack.data.network.toLibraryMedia
+import app.reelstack.localization.LocalizedText
+
+/** Library items reachable from a card or an open detail page, including custom Home shelves. */
+internal fun ReelstackUiState.loadedLibraryMedia(words: (List<LocalizedText>) -> List<String>): Sequence<LibraryMedia> =
+    sequenceOf(listOfNotNull(libraryDetailMedia), resume, nextUp, favourites, recentMovies,
+        recentSeries, librarySearchResults, globalSearch.libraryResults, libraryShelves.resume, libraryShelves.nextUp,
+        kidsLibrary).flatMap { it.asSequence() } + libraryPeeks.values.asSequence().flatten() +
+        homeShelfMedia.values.asSequence().flatten() +
+        libraryEntries.asSequence().map { it.toLibraryMedia(librarySource, R.drawable.media_placeholder, words(it.facts)) }
 
 /**
  * Resolves the media a server-side watched/favourite action applies to.
@@ -11,10 +22,7 @@ import app.reelstack.data.model.ServiceKind
  * remains a valid action target in its own right instead of making the press disappear silently.
  */
 internal fun mediaActionTarget(state: ReelstackUiState, id: String): LibraryMedia? =
-    (state.resume + state.nextUp + state.libraryShelves.resume + state.libraryShelves.nextUp +
-        state.recentMovies + state.recentSeries + state.favourites + state.librarySearchResults +
-        listOfNotNull(state.libraryDetailMedia))
-        .firstOrNull { it.id == id }
+    state.loadedLibraryMedia { emptyList() }.firstOrNull { it.id == id }
         ?: state.contentDetails?.takeIf { details ->
             details.key == id && details.libraryAvailable && details.source in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY)
         }?.let { details ->

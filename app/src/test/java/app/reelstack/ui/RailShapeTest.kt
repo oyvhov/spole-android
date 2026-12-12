@@ -137,4 +137,13 @@ class RailShapeTest {
             ),
         )
     }
+
+    @Test
+    fun aLetteredThumbIsNotNamedTwice() {
+        assertTrue(app.reelstack.ui.screens.pictureCarriesItsName("https://tv.test/Items/1/Images/Thumb?maxWidth=640&tag=a"))
+        // A backdrop and an episode's own still say nothing, so the card keeps its name on them.
+        assertFalse(app.reelstack.ui.screens.pictureCarriesItsName("https://tv.test/Items/1/Images/Backdrop/0?tag=a"))
+        assertFalse(app.reelstack.ui.screens.pictureCarriesItsName("https://tv.test/Items/1/Images/Primary?tag=a"))
+        assertFalse(app.reelstack.ui.screens.pictureCarriesItsName(null))
+    }
 }

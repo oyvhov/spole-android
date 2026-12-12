@@ -93,6 +93,13 @@
     </plurals>
     <string name="tv_menu_style">Meny</string>
     <string name="tv_menu_sidebar">Sidemeny</string>
+    <string name="tv_home_style">Forside</string>
+    <string name="tv_home_hero">Utvalgt tittel øverst</string>
+    <string name="tv_home_canvas">Lerret: følger kortet</string>
+    <string name="canvas_key_ok">OK</string>
+    <string name="canvas_key_hold">Hold inne</string>
+    <string name="canvas_open">Åpne</string>
+    <string name="canvas_options">Detaljer og valg</string>
     <string name="tv_menu_hidden_sidebar">Skjult sidemeny</string>
     <string name="tv_menu_top_bar">Toppmeny</string>
     <string name="tv_menu_search">Søk</string>

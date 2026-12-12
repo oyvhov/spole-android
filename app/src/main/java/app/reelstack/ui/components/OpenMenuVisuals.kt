@@ -39,7 +39,7 @@ internal fun OpenFilterTab(label: String, selected: Boolean, modifier: Modifier 
         Text(label, style = MaterialTheme.typography.titleSmall,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.width(24.dp).height(2.dp).background(
-            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(1.dp)))
+            if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(1.dp)))
     }
 }
 

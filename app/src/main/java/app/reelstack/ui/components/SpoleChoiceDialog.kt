@@ -38,7 +38,7 @@ internal fun SpoleChoiceDialog(title: String, onDismiss: () -> Unit, icon: Image
             Column(Modifier.padding(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (onBack == null) SettingsIconBadge(icon, MaterialTheme.colorScheme.primary, 40.dp)
+                    if (onBack == null) SettingsIconBadge(icon, size = 36.dp)
                     else IconButton(onClick = onBack, modifier = Modifier.size(48.dp).focusRing(CircleShape)) {
                         Icon(SpoleIcons.ArrowBack, stringResource(R.string.action_back))
                     }
@@ -70,8 +70,9 @@ internal fun SpoleChoiceRow(label: String, selected: Boolean, modifier: Modifier
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (checkmark) {
-            if (selected) Icon(SpoleIcons.Done, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            if (selected) Icon(SpoleIcons.Done, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
             else Spacer(Modifier.size(24.dp))
-        } else RadioButton(selected, onClick = null, modifier = Modifier.size(24.dp))
+        } else RadioButton(selected, onClick = null, modifier = Modifier.size(24.dp),
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.onSurface))
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import app.reelstack.ui.JuleDatePreview
 import app.reelstack.ui.ReelstackApp
 import app.reelstack.ui.ReelstackViewModel
 import app.reelstack.ui.theme.ReelstackTheme
@@ -23,6 +24,8 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
     private var pendingSetupLink by mutableStateOf<String?>(null)
     private var pendingLauncherOpen by mutableStateOf<app.reelstack.launcher.PendingLauncherOpen?>(null)
     private var pendingLauncherMessage by mutableStateOf<Int?>(null)
+    /** A calendar link from the launcher is on its way: nothing but a calm field shows until the calendar is there. */
+    private var calendarEntry by mutableStateOf(false)
     private var pendingRequests by mutableStateOf(false)
     private var pendingDownloads by mutableStateOf(false)
     private var activeViewModel: ReelstackViewModel? = null
@@ -42,9 +45,15 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+    override fun onStop() {
+        super.onStop()
+        activeViewModel?.leftForLauncher()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        JuleDatePreview.accept(intent.getStringExtra(JuleDatePreview.EXTRA))
         pendingRequests = intent.getBooleanExtra("open_requests", false)
         pendingDownloads = intent.getBooleanExtra("open_downloads", false)
         if (intent.action == android.content.Intent.ACTION_VIEW && intent.data?.scheme == "spole" && intent.data?.host == "setup") {
@@ -55,6 +64,7 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) JuleDatePreview.accept(intent.getStringExtra(JuleDatePreview.EXTRA))
         pendingRequests = savedInstanceState == null && intent.getBooleanExtra("open_requests", false)
         pendingDownloads = savedInstanceState == null && intent.getBooleanExtra("open_downloads", false)
         if (savedInstanceState == null && intent.action == android.content.Intent.ACTION_VIEW && intent.data?.scheme == "spole" && intent.data?.host == "setup") {
@@ -120,6 +130,8 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
                 app.reelstack.ui.ProfileFlightLayer(reelstackViewModel.profileSwitchMotion)
                 // Over everything and touching nothing; see SpoleEggs.
                 app.reelstack.ui.components.SpoleRewindOverlay()
+                val calendarShown = reelstackViewModel.uiState.collectAsStateWithLifecycle().value.activeSheet is app.reelstack.ui.AppSheet.Julekalender
+                app.reelstack.ui.julekalender.CalendarEntryCover(calendarEntry, calendarShown) { calendarEntry = false }
                 }
                 androidx.compose.runtime.LaunchedEffect(pendingSetupLink) {
                     pendingSetupLink?.let(reelstackViewModel::importSetupLink)
@@ -138,6 +150,7 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
                             library = { reelstackViewModel.openRemoteLibrary(it.kind, it.userId, it.itemId) },
                             profile = { reelstackViewModel.openLauncherHome() },
                             discover = { reelstackViewModel.openLauncherDiscover(it) },
+                            julekalender = { reelstackViewModel.openRemoteJulekalender(it.kind, it.userId, it.itemId, it.season ?: 0) },
                         )
                     }
                     pending?.messageFor(target, container.connectionRepository)?.let { pendingLauncherMessage = it }
@@ -164,6 +177,7 @@ class MainActivity : app.reelstack.localization.LocalizedActivity() {
     private fun receiveLauncherIntent(intent: android.content.Intent) {
         val repository = (application as ReelstackApplication).container.connectionRepository
         pendingLauncherOpen = app.reelstack.launcher.PendingLauncherOpen.from(intent, repository)
+        calendarEntry = pendingLauncherOpen != null && intent.getStringExtra("launcher_action") == app.reelstack.launcher.LauncherAction.JULEKALENDER.name
         // The child shell has no snackbar host; this short message is visible in either shell.
         val message = intent.getStringExtra("launcher_message")
         pendingLauncherMessage = listOf(R.string.launcher_not_signed_in, R.string.launcher_kid_mode,

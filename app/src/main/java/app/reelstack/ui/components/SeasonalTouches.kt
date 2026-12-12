@@ -88,7 +88,7 @@ internal fun Season.shelfIcon(): ImageVector = if (this == Season.CHRISTMAS) Spo
 @Composable
 internal fun SeasonalSpinner(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     strokeWidth: Dp = 4.dp,
 ) {
     val season = touchSeason()

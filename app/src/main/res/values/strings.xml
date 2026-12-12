@@ -98,6 +98,13 @@
     </plurals>
     <string name="tv_menu_style">Menu</string>
     <string name="tv_menu_sidebar">Sidebar</string>
+    <string name="tv_home_style">Front page</string>
+    <string name="tv_home_hero">Featured title on top</string>
+    <string name="tv_home_canvas">Canvas: follows the card</string>
+    <string name="canvas_key_ok">OK</string>
+    <string name="canvas_key_hold">Hold</string>
+    <string name="canvas_open">Open</string>
+    <string name="canvas_options">Details and options</string>
     <string name="tv_menu_hidden_sidebar">Hidden sidebar</string>
     <string name="tv_menu_top_bar">Top bar</string>
     <string name="tv_menu_search">Search</string>

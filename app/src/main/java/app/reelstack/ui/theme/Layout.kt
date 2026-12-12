@@ -50,6 +50,14 @@ object ReelLayout {
     val EpisodeHeight = 139.5.dp
 
     /**
+     * A shelf card on a tablet or television canvas, before the reader's artwork size. It was 292 and
+     * 158 dp, which under the hero left room for barely four cards and made every picture loud (the
+     * owner, 2026-11-30); the wide card is now as wide as a phone's episode card.
+     */
+    val CanvasWideWidth = 248.dp
+    val CanvasPosterWidth = 134.dp
+
+    /**
      * One readable column on every screen size. Without this a wide window stretches each
      * `weight(1f)` header until its trailing label loses contact with the title it belongs to.
      */

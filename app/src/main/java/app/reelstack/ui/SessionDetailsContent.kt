@@ -65,7 +65,8 @@ internal fun SessionDetailsContent(
                     val beside = maxWidth >= 320.dp && LocalDensity.current.fontScale < 1.6f
                     if (beside) Row(horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        SessionArtwork(session, allowDemoArtwork, Modifier.width(120.dp).height(180.dp))
+                        SessionArtwork(session, allowDemoArtwork,
+                            if (app.reelstack.ui.components.isTelevision()) Modifier.width(120.dp).height(140.dp) else Modifier.width(120.dp).height(180.dp))
                         SessionHeading(session, Modifier.weight(1f))
                     } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         SessionArtwork(session, allowDemoArtwork,
@@ -101,7 +102,9 @@ internal fun SessionDetailsContent(
                 interactionSource = interaction, shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Ink),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp)
+                // A television's sheet is wide and low: a button of its own size, not a bar of colour across it.
+                modifier = (if (app.reelstack.ui.components.isTelevision()) Modifier.padding(horizontal = 22.dp, vertical = 14.dp).widthIn(min = 240.dp)
+                    else Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp))
                     .heightIn(min = 56.dp).testTag("session-toggle").focusOutline(interaction, shape),
             ) {
                 if (pendingKey == session.key) {

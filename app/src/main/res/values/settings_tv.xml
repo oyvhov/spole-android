@@ -21,7 +21,6 @@
     <string name="theme_contrast">Stronger contrast</string>
     <string name="theme_contrast_hint">Brighter secondary text and clearer control edges.</string>
     <string name="theme_saved_live">Live preview · saved automatically</string>
-    <string name="settings_tv_hint">Choose a category · Right to adjust</string>
     <string name="settings_tv_appearance_hint">Set the mood, colour and shape of Spole.</string>
     <string name="settings_identity_group">App and identity</string>
     <string name="settings_language_group">App language</string>

@@ -187,7 +187,7 @@ fun RequestComposer(state: ReelstackUiState, onSeason: (Int, Boolean) -> Unit, o
                                 }) {
                                 if (draft.savingWatch == season.number) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 else Icon(if (watched) app.reelstack.ui.components.SpoleIcons.Bell else app.reelstack.ui.components.SpoleIcons.BellOff,
-                                    null, tint = if (watched) Primary else Muted)
+                                    null, tint = if (watched) MaterialTheme.colorScheme.onSurface else Muted)
                             }
                         }
                     }
@@ -220,7 +220,7 @@ fun RequestComposer(state: ReelstackUiState, onSeason: (Int, Boolean) -> Unit, o
                 .toggleable(draft.notify, interactionSource = notifyInteraction, indication = androidx.compose.foundation.LocalIndication.current,
                     enabled = !draft.sending, role = Role.Checkbox, onValueChange = onNotify)
                 .testTag("request-notification").padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(app.reelstack.ui.components.SpoleIcons.Bell, null, tint = Primary, modifier = Modifier.size(22.dp))
+                Icon(app.reelstack.ui.components.SpoleIcons.Bell, null, tint = Muted, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(stringResource(R.string.flow_notify_ready), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                     Text(if (isSeries) stringResource(R.string.flow_notify_seasons) else stringResource(R.string.flow_notify_movie),
@@ -415,7 +415,7 @@ private fun CompactRequestProgress(item: TrackedRequest, modifier: Modifier = Mo
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(3) { index ->
                 Box(Modifier.weight(1f).height(3.dp).clip(CircleShape)
-                    .background(if (index < filled) Primary else Divider))
+                    .background(if (index < filled) MaterialTheme.colorScheme.onSurface else Divider))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {

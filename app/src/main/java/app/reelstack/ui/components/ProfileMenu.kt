@@ -83,13 +83,15 @@ fun ProfileMenu(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Opened from the side menu's last row, the menu unfolds beside that row; otherwise from the corner circle.
+    val atSide = app.reelstack.ui.LocalProfileMenuAtSide.current
     Popup(
-        alignment = Alignment.TopEnd,
+        alignment = if (atSide != null) Alignment.BottomStart else Alignment.TopEnd,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         ProfileMenuPanel(profiles, activeProfileId, isKidMode, mainAccountName, mainAccountAvatarUrl,
-            onSelectProfile, onPicked, onOpenSettings, onDeleteProfile, modifier)
+            onSelectProfile, onPicked, onOpenSettings, onDeleteProfile, modifier, atSide)
     }
 }
 
@@ -106,6 +108,8 @@ internal fun ProfileMenuPanel(
     onOpenSettings: () -> Unit,
     onDeleteProfile: (UserProfile) -> Unit,
     modifier: Modifier = Modifier,
+    /** The side menu's width when the panel stands beside its foot, rather than under the top-right corner. */
+    atSide: androidx.compose.ui.unit.Dp? = null,
 ) {
     val visible = remember { MutableTransitionState(false) }
     LaunchedEffect(Unit) { visible.targetState = true }
@@ -129,13 +133,14 @@ internal fun ProfileMenuPanel(
                 animationSpec = motionTween(SpoleMotion.FocusMs, easing = LinearOutSlowInEasing),
                 initialScale = 0.98f,
                 // The corner the avatar sits in. Everything unfolds from that point.
-                transformOrigin = TransformOrigin(1f, 0f),
+                transformOrigin = if (atSide != null) TransformOrigin(0f, 1f) else TransformOrigin(1f, 0f),
             ),
         exit = fadeOut(motionTween(SpoleMotion.FocusMs)),
     ) {
         Surface(
             modifier = modifier
-                .padding(top = top, end = edge)
+                // A finger's width to the right of the side menu.
+                .then(if (atSide != null) Modifier.padding(start = atSide + 12.dp, bottom = 24.dp) else Modifier.padding(top = top, end = edge))
                 .widthIn(min = 280.dp, max = 340.dp)
                 .testTag("profile-menu"),
             shape = RoundedCornerShape(26.dp),
@@ -292,15 +297,12 @@ private fun ProfileMenuRow(
                 Icon(SpoleIcons.Delete, contentDescription = null, tint = Muted, modifier = Modifier.size(19.dp))
             }
         } else if (selected) {
-            Box(
-                modifier = Modifier.size(28.dp).clip(CircleShape).background(Primary),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 Icon(
                     SpoleIcons.Done,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -308,10 +310,8 @@ private fun ProfileMenuRow(
 }
 
 /**
- * The account picture as a planet: the portrait inside one ring in the accent.
- *
- * The ring is the whole decoration. No moon, no glow, no second colour — the plan asks for the
- * kid's one accent and nothing beyond it.
+ * The account picture. Who is watching is said by the larger portrait and the check at the end of the row;
+ * a ring in the accent said it a third time, beside the remote's own ring.
  */
 @Composable
 private fun ProfileOrb(profile: UserProfile, selected: Boolean, modifier: Modifier = Modifier) {
@@ -323,8 +323,7 @@ private fun ProfileOrb(profile: UserProfile, selected: Boolean, modifier: Modifi
             modifier = Modifier
                 .size(if (selected) 56.dp else 50.dp)
                 .clip(CircleShape)
-                .background(profileBackground(profile.name))
-                .then(if (selected) Modifier.border(2.5.dp, Primary, CircleShape) else Modifier),
+                .background(profileBackground(profile.name)),
             contentAlignment = Alignment.Center,
         ) {
             if (!profile.avatarUrl.isNullOrBlank()) {

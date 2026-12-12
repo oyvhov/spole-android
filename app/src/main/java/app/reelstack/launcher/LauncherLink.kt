@@ -19,13 +19,16 @@ data class LauncherLink(
     val fromStart: Boolean = false,
     /** The Seerr title of a DISCOVER link, `seerr-<movie|tv>-<tmdb>`, as Spole's Discover names it; null otherwise. */
     val discover: String? = null,
+    /** The season number of a JULEKALENDER link; the series id is [itemId]. Null otherwise. */
+    val season: Int? = null,
 )
 
 /**
  * PROFILE opens Spole as the profile that has the account, at Home: a launcher's tile for a person.
+ * JULEKALENDER opens one Christmas calendar (series and season) in its own sheet.
  * DISCOVER opens a Seerr title in Spole's own Discover details, for a grown-up's account only.
  */
-enum class LauncherAction { DETAILS, PLAY, LIBRARY, PROFILE, DISCOVER }
+enum class LauncherAction { DETAILS, PLAY, LIBRARY, PROFILE, DISCOVER, JULEKALENDER }
 
 /** Selects the main activity destination without interpreting a library id as a media item. */
 internal inline fun LauncherLink.routeInMain(
@@ -34,6 +37,7 @@ internal inline fun LauncherLink.routeInMain(
     library: (LauncherLink) -> Unit,
     profile: (LauncherLink) -> Unit,
     discover: (DiscoverMedia) -> Unit,
+    julekalender: (LauncherLink) -> Unit = {},
 ) {
     when (action) {
         LauncherAction.DETAILS -> details(this)
@@ -41,6 +45,7 @@ internal inline fun LauncherLink.routeInMain(
         LauncherAction.LIBRARY -> library(this)
         LauncherAction.PROFILE -> profile(this)
         LauncherAction.DISCOVER -> discoverTitle()?.let(discover)
+        LauncherAction.JULEKALENDER -> julekalender(this)
     }
 }
 
@@ -48,6 +53,8 @@ object LauncherLinks {
     private val identifier = Regex("[A-Za-z0-9_-]{1,128}")
     fun isIdentifier(value: String): Boolean = identifier.matches(value)
     private val encodedBytes = Regex("(?:%[0-9A-Fa-f]{2})+")
+    /** Some libraries use the release year as the season number. */
+    private val seasonNumber = Regex("[1-9][0-9]{0,3}")
     /** A TMDB id as Spole writes it: above zero, no leading zero, at most nine digits. */
     private val tmdbId = Regex("[1-9][0-9]{0,8}")
 
@@ -59,17 +66,19 @@ object LauncherLinks {
         if (raw.isNullOrEmpty()) return null
         return try {
             val uri = URI(raw)
-            if (uri.scheme != "spole" || uri.rawAuthority !in setOf("open", "library", "profile", "discover") ||
+            if (uri.scheme != "spole" || uri.rawAuthority !in setOf("open", "library", "profile", "discover", "julekalender") ||
                 !uri.rawPath.isNullOrEmpty() || uri.rawFragment != null
             ) return null
 
             val library = uri.rawAuthority == "library"
             val profile = uri.rawAuthority == "profile"
             val discover = uri.rawAuthority == "discover"
+            val calendar = uri.rawAuthority == "julekalender"
             val requiredParameters = when {
                 library -> setOf("kind", "user", "library")
                 profile -> setOf("kind", "user")
                 discover -> setOf("kind", "user", "type", "tmdb")
+                calendar -> setOf("kind", "user", "series", "season")
                 else -> setOf("kind", "user", "item", "action", "start")
             }
             val query = uri.rawQuery ?: return null
@@ -91,6 +100,7 @@ object LauncherLinks {
                 library -> LauncherAction.LIBRARY
                 profile -> LauncherAction.PROFILE
                 discover -> LauncherAction.DISCOVER
+                calendar -> LauncherAction.JULEKALENDER
                 else -> when (parameters["action"]) {
                     "details" -> LauncherAction.DETAILS
                     "play" -> LauncherAction.PLAY
@@ -103,6 +113,11 @@ object LauncherLinks {
                 val type = parameters["type"]?.takeIf { it == "movie" || it == "tv" } ?: return null
                 val tmdb = parameters["tmdb"]?.takeIf(tmdbId::matches) ?: return null
                 return LauncherLink(kind, userId, "", action, discover = "seerr-$type-$tmdb")
+            }
+            if (calendar) {
+                val series = parameters["series"]?.takeIf(identifier::matches) ?: return null
+                val season = parameters["season"]?.takeIf(seasonNumber::matches)?.toInt() ?: return null
+                return LauncherLink(kind, userId, series, action, season = season)
             }
             val itemId = parameters[if (library) "library" else "item"]?.takeIf(identifier::matches) ?: return null
             // Only «from the start» exists, and only for playing.

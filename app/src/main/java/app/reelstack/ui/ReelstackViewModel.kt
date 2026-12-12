@@ -30,6 +30,17 @@ class ReelstackViewModel(
     private val _uiState = MutableStateFlow(initialState(container))
     val uiState: StateFlow<ReelstackUiState> = _uiState.asStateFlow()
     private var launcherDetailOwner: SessionScope? = null
+    /** The session whose launcher link opened a calendar: closing it returns to the launcher. */
+    private var launcherCalendarOwner: SessionScope? = null
+    /** Set when Back from a launcher's calendar sent Spole away; the calendar closes once Spole is hidden. */
+    private var closeCalendarWhenHidden = false
+
+    /** Spole has gone behind the launcher: a calendar that was handed back is closed now, out of sight. */
+    fun leftForLauncher() {
+        if (!closeCalendarWhenHidden) return
+        closeCalendarWhenHidden = false
+        features.julekalender.close()
+    }
     private val _launcherReturn = MutableStateFlow<SessionScope?>(null)
     val launcherReturn: StateFlow<SessionScope?> = _launcherReturn.asStateFlow()
 
@@ -42,6 +53,7 @@ class ReelstackViewModel(
 
     private fun clearLauncherReturn() {
         launcherDetailOwner = null
+        launcherCalendarOwner = null
         _launcherReturn.value = null
         features.library.forgetLauncherLibrary()
     }
@@ -186,6 +198,18 @@ class ReelstackViewModel(
         features.details.openLauncherDiscover(title)
     }
 
+    /** A calendar link from the launcher: Home first, then the calendar sheet in the adult or kids shell. */
+    fun openRemoteJulekalender(kind: ServiceKind, userId: String, seriesId: String, season: Int) {
+        synchronizeSession()
+        if (season < 1 || _uiState.value.connections.none {
+                it.kind == kind && it.userId == userId && it.token.isNotBlank() && it.baseUrl.isNotBlank()
+            }) return
+        openLauncherHome()
+        features.julekalender.open(app.reelstack.data.julekalender.JulekalenderKey(kind, seriesId, season).id)
+        features.julekalender.load()
+        launcherCalendarOwner = boundSession
+    }
+
     /** A library link remains bound to the user that the launcher receiver authenticated. */
     fun openRemoteLibrary(kind: ServiceKind, userId: String, libraryId: String) {
         synchronizeSession()
@@ -199,6 +223,7 @@ class ReelstackViewModel(
 
     fun closeSheet() {
         // Back from a title also drops any detail answer still in flight.
+        if (closeJulekalender()) return
         if (returnFromDetail()) return
         if (_uiState.value.returnToCalendar) { backToCalendar(); return }
         if (!features.requests.closeComposer()) return
@@ -357,11 +382,17 @@ class ReelstackViewModel(
         synchronizeSession()
         features.home.returnedToApp()
         features.shelves.loadHomeShelves()
+        // What was watched meanwhile changes the doors. An open calendar sheet reloads itself on resume, and Stova's
+        // next row question must ask the server again rather than get the calendars from before.
+        app.reelstack.data.julekalender.JulekalenderCache.shared.clear()
+        if (_uiState.value.julekalendrar.isNotEmpty() && _uiState.value.activeSheet !is AppSheet.Julekalender) features.julekalender.load(force = true)
         if (_uiState.value.selectedTab == AppTab.DOWNLOADS) refreshOfflineDownloads()
     }
 
     fun refreshLiveData(userInitiated: Boolean = false) {
         features.home.refresh(userInitiated)
+        if (app.reelstack.data.julekalender.Advent.rowVisible(features.julekalender.date()) &&
+            _uiState.value.effectiveHomeLayout.isVisible(app.reelstack.data.model.HomeLayout.JULEKALENDER_KEY)) features.julekalender.load(force = true, urgent = userInitiated)
         features.shelves.loadHomeShelves(userInitiated)
     }
 
@@ -408,6 +439,39 @@ class ReelstackViewModel(
     fun openPersonTitle(id: String) = features.details.openPersonTitle(id)
     fun focusRequestTitle(request: app.reelstack.data.model.TrackedRequest) = features.details.focusRequestTitle(request)
     fun returnFromDetail() = features.details.returnFromDetail()
+    /** An in-app open: whatever a launcher link armed earlier no longer applies to this calendar. */
+    fun openJulekalender(key: String) {
+        launcherCalendarOwner = null
+        features.julekalender.open(key)
+    }
+    /** Closes the calendar sheet; when a launcher link opened it, the last Back returns to the launcher. */
+    fun closeJulekalender(): Boolean {
+        // Opened from the launcher: go back there with the calendar still on screen, and close it only once Spole
+        // is out of sight (see [leftForLauncher]), so no Spole page flashes by on the way out.
+        val launcherOwner = launcherCalendarOwner
+        if (launcherOwner != null && _uiState.value.activeSheet is AppSheet.Julekalender &&
+            container.connectionRepository.isCurrent(launcherOwner)) {
+            launcherCalendarOwner = null
+            closeCalendarWhenHidden = true
+            _launcherReturn.value = launcherOwner
+            return true
+        }
+        if (!features.julekalender.close()) {
+            // The calendar is no longer the open sheet (another path replaced or closed it): nothing to return to.
+            launcherCalendarOwner = null
+            return false
+        }
+        val owner = launcherCalendarOwner
+        launcherCalendarOwner = null
+        if (owner != null && container.connectionRepository.isCurrent(owner)) _launcherReturn.value = owner
+        return true
+    }
+    fun loadJulekalendrar(force: Boolean = false) = features.julekalender.load(force)
+    fun hideJulekalender(key: String) = features.julekalender.hide(key)
+    fun unhideJulekalender(key: String) = features.julekalender.unhide(key)
+    fun removeJulekalenderFromContinue(key: String) = features.julekalender.removeFromContinue(key)
+    fun removeAllJulekalendrarFromContinue() = features.julekalender.removeAllFromContinue()
+    fun julekalenderDate(): java.time.LocalDate = features.julekalender.date()
     suspend fun personTitles(person: app.reelstack.data.model.CastMember, source: ServiceKind) = features.details.personTitles(person, source)
     fun openPersonTitle(media: LibraryMedia) = features.details.openPersonTitle(media)
     fun openEpisodeDetail(media: LibraryMedia) = features.details.openEpisodeDetail(media)

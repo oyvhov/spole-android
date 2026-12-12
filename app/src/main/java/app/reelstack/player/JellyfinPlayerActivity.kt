@@ -88,6 +88,12 @@ import kotlinx.coroutines.launch
 class JellyfinPlayerActivity : app.reelstack.localization.LocalizedActivity() {
     private var miniPlayer by mutableStateOf(false)
     private var enteringMini = false
+    private var fadeOnFinish = false
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        if (fadeOnFinish && android.os.Build.VERSION.SDK_INT < 34) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
     internal fun openMiniPlayer() {
         if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) ||
             !::model.isInitialized || model.state.value.browsing || model.state.value.awaitingResume ||
@@ -124,8 +130,15 @@ class JellyfinPlayerActivity : app.reelstack.localization.LocalizedActivity() {
         val preferredSubtitle = intent.getIntExtra(SUBTITLE_INDEX, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
         val preferredSource = intent.getStringExtra(SOURCE_ID)?.takeIf { it.isNotBlank() && it.length <= 128 }
         val fromStart = intent.getBooleanExtra(FROM_START, false)
+        val introArtwork = intent.getStringExtra(INTRO_ARTWORK_URL)?.takeIf { it.isNotBlank() && it.length <= 2048 }
+        // Opened from the calendar: leave with a fade, so the calendar's picture can be seen shrinking back into its door.
+        fadeOnFinish = introArtwork != null
+        if (fadeOnFinish && android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, android.R.anim.fade_in, android.R.anim.fade_out)
+        }
         val kids = (application as ReelstackApplication).container.connectionRepository.isKidMode
         model.kidsMode = kids
+        model.calendarLimit = calendarLimitOf(intent)
         // Covers Back during the first frame too; the screen's menu handler takes precedence later.
         onBackPressedDispatcher.addCallback(this) { if (!model.back()) finish() }
         setContent {
@@ -151,6 +164,7 @@ class JellyfinPlayerActivity : app.reelstack.localization.LocalizedActivity() {
                             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
                     }, onNextEpisode = model::playNext, onCancelNextEpisode = model::cancelNextEpisode,
                     onSkipSegment = model::skipSegment, miniPlayer = miniPlayer,
+                    introArtworkUrl = introArtwork, introSource = service,
                     onMiniPlayer = if (!kids && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) ::openMiniPlayer else null)
             }
         }
@@ -178,10 +192,31 @@ class JellyfinPlayerActivity : app.reelstack.localization.LocalizedActivity() {
         private const val SOURCE_ID = "jellyfin_source_id"
         private const val SERVICE_KIND = "media_service_kind"
         private const val KIDS_MODE = "kids_mode"
+        private const val CALENDAR_SERIES = "calendar_series_id"
+        private const val CALENDAR_SEASON = "calendar_season"
+        private const val CALENDAR_MAX_EPISODE = "calendar_max_episode"
+        private const val CALENDAR_THEME = "calendar_theme"
+        private const val CALENDAR_LOCKED_IDS = "calendar_locked_ids"
+        private const val CALENDAR_LOCKED_DOORS = "calendar_locked_doors"
+
+        /** The limit the calendar page passed along; absent unless all three extras are there. */
+        internal fun calendarLimitOf(intent: Intent): CalendarLimit? {
+            val series = intent.getStringExtra(CALENDAR_SERIES)?.takeIf { it.isNotBlank() } ?: return null
+            if (!intent.hasExtra(CALENDAR_SEASON) || !intent.hasExtra(CALENDAR_MAX_EPISODE)) return null
+            val ids = intent.getStringArrayExtra(CALENDAR_LOCKED_IDS).orEmpty()
+            val doors = intent.getIntArrayExtra(CALENDAR_LOCKED_DOORS) ?: IntArray(0)
+            val locked = ids.zip(doors.toList()).filter { (id, _) -> id.isNotBlank() }.toMap()
+            return CalendarLimit(series, intent.getIntExtra(CALENDAR_SEASON, 0), intent.getIntExtra(CALENDAR_MAX_EPISODE, 0),
+                intent.getStringExtra(CALENDAR_THEME).orEmpty(), locked)
+        }
         private const val FROM_START = "jellyfin_from_start"
+        /** A picture to hold full-screen, with no controls, until the first video frame is drawn. */
+        internal const val INTRO_ARTWORK_URL = "intro_artwork_url"
         fun open(context: Context, itemId: String, audioIndex: Int? = null, subtitleIndex: Int? = null,
             sourceId: String? = null, source: ServiceKind = ServiceKind.JELLYFIN, kidsMode: Boolean = false,
-            fromStart: Boolean = false) =
+            fromStart: Boolean = false, options: android.os.Bundle? = null, introArtworkUrl: String? = null,
+            calendarSeriesId: String? = null, calendarSeason: Int? = null, calendarMaxEpisode: Int? = null,
+            calendarTheme: String? = null, calendarLockedDoors: Map<String, Int> = emptyMap()) =
             context.startActivity(
                 Intent(context, JellyfinPlayerActivity::class.java).putExtra(ITEM_ID, itemId).apply {
                     // Recreate an existing player for the new item instead of stacking players.
@@ -189,10 +224,21 @@ class JellyfinPlayerActivity : app.reelstack.localization.LocalizedActivity() {
                     putExtra(SERVICE_KIND, source.name)
                     if (kidsMode) putExtra(KIDS_MODE, true)
                     if (fromStart) putExtra(FROM_START, true)
+                    introArtworkUrl?.takeIf(String::isNotBlank)?.let { putExtra(INTRO_ARTWORK_URL, it) }
+                    if (calendarSeriesId != null && calendarSeason != null && calendarMaxEpisode != null) {
+                        putExtra(CALENDAR_SERIES, calendarSeriesId); putExtra(CALENDAR_SEASON, calendarSeason)
+                        putExtra(CALENDAR_MAX_EPISODE, calendarMaxEpisode)
+                        calendarTheme?.let { putExtra(CALENDAR_THEME, it) }
+                        if (calendarLockedDoors.isNotEmpty()) {
+                            putExtra(CALENDAR_LOCKED_IDS, calendarLockedDoors.keys.toTypedArray())
+                            putExtra(CALENDAR_LOCKED_DOORS, calendarLockedDoors.values.toIntArray())
+                        }
+                    }
                     audioIndex?.let { putExtra(AUDIO_INDEX, it) }
                     subtitleIndex?.let { putExtra(SUBTITLE_INDEX, it) }
                     sourceId?.takeIf(String::isNotBlank)?.let { putExtra(SOURCE_ID, it) }
                 },
+                options,
             )
     }
 }
@@ -215,6 +261,12 @@ fun PlayerScreen(
     offline: Boolean = false,
     miniPlayer: Boolean = false,
     onMiniPlayer: (() -> Unit)? = null,
+    /**
+     * A picture held full-screen, without controls or title, until the player draws its first video
+     * frame; it then cross-fades to the video. A picture that fails to load changes nothing.
+     */
+    introArtworkUrl: String? = null,
+    introSource: ServiceKind? = null,
     /**
      * Kids mode: three controls and nothing else.
      *
@@ -286,7 +338,14 @@ fun PlayerScreen(
     val canHide = (state.playing || state.busy && state.playWhenReady) &&
         state.error == null && !state.ended && !state.awaitingResume
     val finishedOffer = state.ended && (state.showNextEpisodeOffer() || state.showSeriesFinishedOffer())
-    val showControls = controls || (!canHide && !finishedOffer && !dismissedControls) || menu != null || statsVisible
+    var introDone by remember { mutableStateOf(false) }
+    var introFailed by remember { mutableStateOf(false) }
+    val introHeld = introArtworkUrl != null && !introDone && !introFailed && state.error == null &&
+        !state.browsing && !state.awaitingResume && !miniPlayer
+    // Once released the picture never comes back, whatever the state does next.
+    LaunchedEffect(introHeld) { if (!introHeld) introDone = true }
+    PlayerIntroRelease(introArtworkUrl, player) { introDone = true }
+    val showControls = !introHeld && (controls || (!canHide && !finishedOffer && !dismissedControls) || menu != null || statsVisible)
     val showNextOffer = state.showNextEpisodeOffer() && menu == null && !scrubbing
     val showSeriesFinished = state.showSeriesFinishedOffer() && menu == null && !scrubbing
     val latestShown by rememberUpdatedState(showControls)
@@ -537,10 +596,14 @@ fun PlayerScreen(
                 Modifier.align(if (showControls) Alignment.TopEnd else Alignment.BottomEnd)
                     .padding(start = 48.dp, end = 48.dp, top = offerTopInset, bottom = 27.dp)
                     .onFocusChanged { nextHasFocus = it.hasFocus })
-            else if (showSeriesFinished) SeriesFinishedCard(onClose, nextFocus,
-                Modifier.align(if (showControls) Alignment.TopEnd else Alignment.BottomEnd)
+            else if (showSeriesFinished) {
+                val place = Modifier.align(if (showControls) Alignment.TopEnd else Alignment.BottomEnd)
                     .padding(start = 48.dp, end = 48.dp, top = offerTopInset, bottom = 27.dp)
-                    .onFocusChanged { nextHasFocus = it.hasFocus })
+                    .onFocusChanged { nextHasFocus = it.hasFocus }
+                val stop = state.calendarStop
+                if (stop != null) CalendarDoorCard(stop, onClose, nextFocus, place)
+                else SeriesFinishedCard(onClose, nextFocus, place)
+            }
             else Box(Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 80.dp)) {
                 SkipSegmentButton(state, showControls, onSkipSegment, onFocusWithin = { skipHasFocus = it })
             }
@@ -617,8 +680,7 @@ fun PlayerScreen(
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White,
                                     disabledContentColor = Color.White.copy(alpha = .7f)),
                                 modifier = Modifier.size(transportSize)
-                                    .background(Color.Black.copy(alpha = .52f), CircleShape)
-                                    .border(1.dp, Color.White.copy(alpha = .24f), CircleShape)
+                                    .background(Color.Black.copy(alpha = .46f), CircleShape)
                                     .remoteFocus(isTelevision).focusRequester(playFocus)
                                     .semantics { if (state.busy) stateDescription = preparingLabel }
                                     .testTag("player-toggle")) {
@@ -914,7 +976,52 @@ fun PlayerScreen(
                 onStats = { menu = null; statsVisible = true; controls = true; interaction++ },
                 onRotate = onRotate, onMiniPlayer = onMiniPlayer?.let { action -> { menu = null; action() } })
         }
+        if (introArtworkUrl != null) PlayerIntro(introArtworkUrl, introSource, introHeld) { introFailed = true }
     }
+    }
+}
+
+/** Ends the hold on the intro picture when the first video frame is drawn, or after a safety delay. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun PlayerIntroRelease(url: String?, player: androidx.media3.common.Player?, onRelease: () -> Unit) {
+    val release by rememberUpdatedState(onRelease)
+    if (url == null) return
+    DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() { release() }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    // Never leave a picture over a player that cannot draw (audio only, a stalled start).
+    LaunchedEffect(url) { delay(IntroGiveUpMs); release() }
+}
+
+private const val IntroGiveUpMs = 8_000L
+private const val IntroFadeMs = 250
+
+/**
+ * The intro picture, over everything while [held]; once released it fades out over [IntroFadeMs] and
+ * leaves the tree. The fade runs at its real length whatever the system's animator scale is.
+ */
+@Composable
+private fun PlayerIntro(url: String, source: ServiceKind?, held: Boolean, onFailed: () -> Unit) {
+    val alpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    var gone by remember { mutableStateOf(false) }
+    LaunchedEffect(held) {
+        if (held) { alpha.snapTo(1f); gone = false; return@LaunchedEffect }
+        kotlinx.coroutines.withContext(object : androidx.compose.ui.MotionDurationScale {
+            override val scaleFactor: Float get() = 1f
+        }) { alpha.animateTo(0f, tween(IntroFadeMs)) }
+        gone = true
+    }
+    if (gone) return
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }.background(Color.Black).testTag("player-intro")
+        .clearAndSetSemantics { }) {
+        app.reelstack.ui.components.MediaArtwork(url, null, Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, source = source, crossfadeDurationMillis = 0,
+            onError = onFailed)
     }
 }
 
@@ -935,7 +1042,7 @@ private fun PlayerScreenState.subtitleLine(): String {
 }
 
 @Composable
-private fun Modifier.neutralPlayerFocus(interaction: androidx.compose.foundation.interaction.MutableInteractionSource,
+internal fun Modifier.neutralPlayerFocus(interaction: androidx.compose.foundation.interaction.MutableInteractionSource,
     shape: androidx.compose.ui.graphics.Shape): Modifier {
     val focused by interaction.collectIsFocusedAsState()
     return border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
@@ -996,7 +1103,7 @@ private fun NextEpisodeCard(state: PlayerScreenState, onPlay: () -> Unit, onCanc
     val countdownText = state.nextEpisodeCountdown?.let { stringResource(R.string.next_episode_countdown, it) }
     Surface(modifier.widthIn(max = 296.dp).fillMaxWidth()
         .focusGroup().testTag("player-next-episode"), shape = RoundedCornerShape(14.dp),
-        color = Color(0xE60D1119), contentColor = Color.White, tonalElevation = 0.dp,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .92f), contentColor = Color.White, tonalElevation = 0.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .06f))) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1013,7 +1120,7 @@ private fun NextEpisodeCard(state: PlayerScreenState, onPlay: () -> Unit, onCanc
                 androidx.compose.runtime.CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                     Box(Modifier.weight(1f).heightIn(min = 44.dp).focusRequester(focus)
                         .neutralPlayerFocus(interaction, pill).clip(pill)
-                        .background(androidx.compose.ui.graphics.lerp(Color(0xFF0D1119), accent, .58f))
+                        .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, accent, .58f))
                         .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button,
                             onClick = onPlay)
                         .semantics { if (countdownText != null) stateDescription = countdownText }
@@ -1105,6 +1212,8 @@ private fun SkipSegmentButton(state: PlayerScreenState, controlsVisible: Boolean
         Button(
             onClick = onSkip,
             shape = RoundedCornerShape(14.dp),
+            // Dark glass over the film rather than a block of accent colour: it is an offer, not an alarm.
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = .66f), contentColor = Color.White),
             modifier = Modifier.heightIn(min = 48.dp).focusRing(RoundedCornerShape(14.dp)).focusRequester(focus)
                 .onFocusChanged { currentFocusCallback(it.hasFocus) }.testTag("player-skip-segment"),
         ) {

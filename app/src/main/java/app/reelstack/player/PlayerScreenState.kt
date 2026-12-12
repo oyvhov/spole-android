@@ -30,6 +30,8 @@ data class PlayerScreenState(
     val nextEpisode: PlayableItem? = null,
     /** Whether the server has conclusively answered the next-episode lookup for this episode. */
     val nextEpisodeResolved: Boolean = false,
+    /** Opened from a calendar door: the locked door that stopped autoplay, or the calendar's end. */
+    val calendarStop: CalendarStop? = null,
     val nextEpisodeCountdown: Int? = null,
     val nextEpisodeCountdownTotalSeconds: Int = 12,
     val nextEpisodeOfferEnabled: Boolean = true,

@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.*
 
 /** A small account-scoped journal. Server latency must not erase progress from this device. */
+/** How many dismissed next episodes an account remembers. */
+private const val MaxDismissed = 200
+
 class LocalPlaybackStore(
     context: Context,
     private val onForget: (ServiceConnection, String) -> Unit = { _, _ -> },
@@ -91,7 +94,7 @@ class LocalPlaybackStore(
     fun nextUp(c: ServiceConnection, server: List<LibraryMedia>, fromServer: Boolean = false): List<LibraryMedia> {
         if (fromServer) retireConfirmed(c)
         val recent = entries(c).associateBy { "${c.kind.name.lowercase(java.util.Locale.ROOT)}-${it.text("id")}" }
-        return server.filter { item ->
+        return withoutDismissed(c, server).filter { item ->
             val row = recent[item.id]
             item.source != c.kind || row == null || (item.lastActivityEpochMillis ?: 0) > row.number("updated") ||
                 row.text("serverConfirmed") == "true" && row.number("position") == 0L && !row.done()
@@ -110,9 +113,34 @@ class LocalPlaybackStore(
     }
 
     @Synchronized fun clear() { prefs.edit().clear().apply(); revision.value++ }
-    @Synchronized fun forget(c: ServiceConnection, id: String) {
-        onForget(c, id)
-        prefs.edit().putString(key(c), JsonArray(entries(c).filter { it.text("id") != id }).toString()).apply()
+
+    /**
+     * A next episode taken out of «Hald fram». Jellyfin and Emby have no way to hide one (only a started
+     * episode has a position to clear), so the account remembers it here. It shows again once it is started,
+     * and a later episode taking its place is not affected. The last [MaxDismissed] are kept.
+     */
+    @Synchronized fun dismissNextUp(c: ServiceConnection, remoteId: String) {
+        val kept = (dismissed(c) - remoteId).toList().takeLast(MaxDismissed - 1) + remoteId
+        prefs.edit().putString(dismissedKey(c), JsonArray(kept.map { JsonPrimitive(it) }).toString()).apply()
+        revision.value++
+    }
+
+    /** [items] without the unstarted next episodes this account has taken out of «Hald fram». */
+    fun withoutDismissed(c: ServiceConnection, items: List<LibraryMedia>): List<LibraryMedia> {
+        val gone = dismissed(c)
+        if (gone.isEmpty()) return items
+        return items.filterNot { it.source == c.kind && it.remoteId in gone && (it.progress ?: 0f) <= 0f }
+    }
+
+    @Synchronized private fun dismissed(c: ServiceConnection): LinkedHashSet<String> =
+        runCatching { Json.parseToJsonElement(prefs.getString(dismissedKey(c), "[]")!!).jsonArray
+            .mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.contentOrNull } }.getOrDefault(LinkedHashSet())
+
+    private fun dismissedKey(c: ServiceConnection) = "dismissed_next_up:" + key(c)
+    @Synchronized fun forget(c: ServiceConnection, id: String, includeEpisodes: Boolean = false) {
+        val (removed, kept) = entries(c).partition { it.text("id") == id || includeEpisodes && it.text("series") == id }
+        (setOf(id) + removed.mapNotNull { it.text("id") }).forEach { onForget(c, it) }
+        prefs.edit().putString(key(c), JsonArray(kept).toString()).apply()
         revision.value++
     }
     private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull

@@ -223,6 +223,21 @@ class ServicePayloadParserTest {
     }
 
     @Test
+    fun aSessionBringsItsTitlesWidePicture() {
+        fun session(item: String) = ServicePayloadParser.playbackSessions(
+            """[{"Id": "s", "PlayState": {}, "NowPlayingItem": $item}]""").single()
+
+        // An episode's backdrop is its series'.
+        assertEquals("Items/series-1/Images/Backdrop/0?maxWidth=1920&quality=90&tag=wide",
+            session("""{"Id": "e", "SeriesId": "series-1", "Name": "N", "SeriesName": "S",
+                "ParentBackdropItemId": "series-1", "ParentBackdropImageTags": ["wide"]}""").backdropPath)
+        assertEquals("Items/film-1/Images/Backdrop/0?maxWidth=1920&quality=90&tag=own",
+            session("""{"Id": "film-1", "Name": "Film", "BackdropImageTags": ["own"]}""").backdropPath)
+        // Without one the page has a tone to draw; an address that answers 404 would leave it blank.
+        assertNull(session("""{"Id": "film-2", "Name": "Film"}""").backdropPath)
+    }
+
+    @Test
     fun ignoresMediaServerSessionsWithoutPlayback() {
         val sessions = ServicePayloadParser.playbackSessions("""[{"Id":"idle-session","UserName":"Maya"}]""")
 

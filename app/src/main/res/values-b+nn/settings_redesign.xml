@@ -21,7 +21,6 @@
     <string name="theme_contrast">Sterkare kontrast</string>
     <string name="theme_contrast_hint">Lysare sekundærtekst og tydelegare kantar på kontrollane.</string>
     <string name="theme_saved_live">Førehandsvising · lagra automatisk</string>
-    <string name="settings_tv_hint">Vel kategori · Høgre for å justere</string>
     <string name="settings_tv_appearance_hint">Vel stemning, farge og form for Spole.</string>
     <string name="settings_identity_group">App og identitet</string>
     <string name="settings_language_group">Appspråk</string>

@@ -68,7 +68,7 @@ fun ProfileFlightLayer(motion: ProfileSwitchMotion, modifier: Modifier = Modifie
                 AsyncImage(model = flight.picture.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(CircleShape))
             } else if (flight.picture.letter != null) {
-                Text(flight.picture.letter, color = Primary, fontSize = 22.sp, lineHeight = 26.sp)
+                Text(flight.picture.letter, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, lineHeight = 26.sp)
             }
         }
     }

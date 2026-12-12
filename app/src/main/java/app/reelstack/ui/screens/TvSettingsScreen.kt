@@ -1,6 +1,7 @@
 package app.reelstack.ui.screens
 
 import app.reelstack.ui.components.safeBottomFade
+import app.reelstack.ui.components.softScrollEdges
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -89,8 +90,8 @@ internal fun TvSettingsScreen(state: ReelstackUiState, contentPadding: PaddingVa
         .padding(start = 24.dp, end = 24.dp, top = 24.dp)
         .testTag("tv-settings"),
         horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Column(Modifier.width(192.dp).fillMaxHeight().padding(bottom = bottomInset + 24.dp).verticalScroll(rememberScrollState())
-            .testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.width(if (television) 212.dp else 224.dp).fillMaxHeight().padding(bottom = bottomInset + 24.dp).verticalScroll(rememberScrollState())
+            .testTag("settings-categories"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.nav_settings), style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
             SettingsCategory.entries.forEach { item ->
@@ -114,12 +115,10 @@ internal fun TvSettingsScreen(state: ReelstackUiState, contentPadding: PaddingVa
                     WideDestination(stringResource(R.string.nav_downloads), SpoleIcons.Download, selected = false,
                         onClick = onOpenDownloads, modifier = Modifier.testTag("settings-downloads"))
             }
-            if (television) Text(stringResource(R.string.settings_tv_hint), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             SettingsCategoryIntro(category)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             androidx.compose.animation.AnimatedContent(
                 targetState = category,
                 transitionSpec = {
@@ -132,8 +131,10 @@ internal fun TvSettingsScreen(state: ReelstackUiState, contentPadding: PaddingVa
                 panes.SaveableStateProvider(activeCategory.name) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
-                            app.reelstack.ui.components.rememberSafeDetailBringIntoView()) {
-                    Column(Modifier.fillMaxSize().safeBottomFade().focusRequester(panelFocus)
+                            app.reelstack.ui.components.rememberSafeDetailBringIntoView(top = app.reelstack.ui.components.SoftScrollEdge + 4.dp)) {
+                    val feed = rememberScrollState()
+                    Column(Modifier.fillMaxSize().safeBottomFade()
+                        .softScrollEdges(feed, bottom = false).focusRequester(panelFocus)
                         .focusProperties {
                             onExit = {
                                 if (television && requestedFocusDirection == FocusDirection.Left)
@@ -141,7 +142,7 @@ internal fun TvSettingsScreen(state: ReelstackUiState, contentPadding: PaddingVa
                             }
                         }
                         .onFocusChanged { inPanel = it.hasFocus }.focusGroup()
-                        .verticalScroll(rememberScrollState()).testTag("settings-feed"),
+                        .verticalScroll(feed).testTag("settings-feed"),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SharedSettingsContent(activeCategory, state, onConnectionClick, onNotificationsChange, onWifiOnlyChange,
                             onHomeSectionChange, onAccountClick, onManageLibraries, onHomeRowOrderChange, onSignOutAll,

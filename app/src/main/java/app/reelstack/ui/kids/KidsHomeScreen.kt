@@ -83,6 +83,10 @@ fun KidsHomeScreen(
     loading: Boolean = false,
     error: Boolean = false,
     onRetry: () -> Unit = {},
+    /** Advent calendars for the row at the top; none, or a null [julekalenderDate] (outside Advent), hides it. */
+    julekalendrar: List<app.reelstack.data.julekalender.Julekalender> = emptyList(),
+    julekalenderDate: java.time.LocalDate? = null,
+    onJulekalender: (String) -> Unit = {},
 ) {
 
     val candidates = remember(keepWatching, favourites, yourShows) {
@@ -147,13 +151,17 @@ fun KidsHomeScreen(
 
     val gutter = if (television) 48.dp else 24.dp
     val configuration = LocalConfiguration.current
+    // The child's cards follow the artwork size like every other profile's, from a smaller start:
+    // 150 dp posters and 240 dp wide cards filled a television with four pictures (the owner, 2026-11-30).
+    val art = app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale
     val shelfPosterWidth = when {
-        television -> 150.dp
-        configuration.screenWidthDp >= 900 -> 132.dp
-        configuration.screenWidthDp >= 600 -> 120.dp
-        else -> 116.dp
-    }
+        television -> 128.dp
+        configuration.screenWidthDp >= 900 -> 124.dp
+        configuration.screenWidthDp >= 600 -> 116.dp
+        else -> 112.dp
+    } * art
 
+    var showAllCalendars by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -185,6 +193,33 @@ fun KidsHomeScreen(
                     modifier = if (television) Modifier.cinematicBleed(gutter) else Modifier.padding(horizontal = 4.dp),
                     onPlay = onPlay,
                 )
+            }
+        }
+
+        // The advent calendars come first among the rows, and only in Advent.
+        // The row starts with the calendars in progress; the last card shows every one of them.
+        val pickedCalendars = app.reelstack.ui.julekalender.dagensLukeSelection(julekalendrar)
+        val moreCalendars = pickedCalendars.size < julekalendrar.size
+        val shownCalendars = if (showAllCalendars) app.reelstack.ui.julekalender.dagensLukeAll(julekalendrar) else pickedCalendars
+        if (julekalenderDate != null && julekalendrar.isNotEmpty()) {
+            fullWidthItem(columns) { KidsSectionTitle(stringResource(R.string.julekalender_todays_doors), accent = Color(world.glow)) }
+            fullWidthItem(columns) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+                    modifier = Modifier.testTag("kids-julekalender"),
+                ) {
+                    items(shownCalendars, key = { it.key.id }) { calendar ->
+                        app.reelstack.ui.julekalender.DagensLukeCard(
+                            calendar, julekalenderDate, { onJulekalender(calendar.key.id) },
+                            Modifier.width(if (television) app.reelstack.ui.julekalender.DagensLukeTvWidth else 280.dp), kids = true,
+                        )
+                    }
+                    if (moreCalendars) item(key = "julekalender-all") {
+                        app.reelstack.ui.julekalender.AlleJulekalendrarCard(julekalendrar.size, showAllCalendars, { showAllCalendars = !showAllCalendars },
+                            Modifier.width(if (television) app.reelstack.ui.julekalender.DagensLukeTvWidth else 280.dp), kids = true)
+                    }
+                }
             }
         }
 
@@ -224,7 +259,7 @@ fun KidsHomeScreen(
                     items(keepWatching, key = { it.id }) { media ->
                         KidsWideCard(
                             media = media,
-                            modifier = Modifier.width(if (television) 240.dp else 190.dp),
+                            modifier = Modifier.width((if (television) 204.dp else 176.dp) * art),
                             onPlay = { onPlay(media) },
                         )
                     }
@@ -360,7 +395,10 @@ private fun KidsHero(
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenHeight = with(density) { windowInfo.containerSize.height.toDp() }
-    val heroHeight = if (television) (screenHeight * 0.48f).coerceIn(300.dp, 360.dp) else 184.dp
+    // Down from 48 % (300–360 dp): the hero took half the television. 250 dp still holds a logo, two lines
+    // of story and the large play button; a smaller artwork size takes it there, a larger one back up.
+    val heroHeight = if (television) (screenHeight * 0.46f * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale)
+        .coerceIn(250.dp, 330.dp) else 184.dp
     val shape = RoundedCornerShape(24.dp)
 
     Box(
@@ -590,7 +628,7 @@ internal fun KidsLibraryCard(
 
     Column(
         modifier = modifier
-            .width(if (television) 184.dp else 156.dp)
+            .width((if (television) 160.dp else 144.dp) * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale)
             .clickable(
                 interactionSource = interaction,
                 indication = app.reelstack.ui.components.mediaCardIndication(),

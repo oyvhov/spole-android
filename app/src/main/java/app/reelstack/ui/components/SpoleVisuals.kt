@@ -91,9 +91,9 @@ fun RequestJourney(stage: RequestStage?, modifier: Modifier = Modifier) {
             val active = stage != null && stage !in setOf(RequestStage.UNKNOWN, RequestStage.FAILED, RequestStage.DECLINED) && index == current
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape)
-                    .background(if (done || active) Primary else Divider))
+                    .background(if (done || active) MaterialTheme.colorScheme.onSurface else Divider))
                 Icon(if (done) app.reelstack.ui.components.SpoleIcons.Done else icons[index], null,
-                    tint = if (done) Success else if (active) MaterialTheme.colorScheme.onSurface else Muted,
+                    tint = if (done || active) MaterialTheme.colorScheme.onSurface else Muted,
                     modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).size(19.dp))
                 Text(label, color = if (done || active) MaterialTheme.colorScheme.onSurface else Muted,
                     fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,

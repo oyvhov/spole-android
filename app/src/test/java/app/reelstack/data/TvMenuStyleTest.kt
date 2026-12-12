@@ -17,7 +17,10 @@ class TvMenuStyleTest {
     @Test fun legacyHiddenSidebarMigratesOnlyWhenNoValidNewChoiceExists() {
         assertEquals(TvMenuStyle.SIDEBAR, TvMenuStyle.decode(null, false))
         assertEquals(TvMenuStyle.HIDDEN_SIDEBAR, TvMenuStyle.decode(null, true))
-        assertEquals(TvMenuStyle.TOP_BAR, TvMenuStyle.decode("TOP_BAR", true))
+        // The menu line across the top is retired; a television that had it gets the side menu, never the hidden one.
+        assertEquals(TvMenuStyle.SIDEBAR, TvMenuStyle.decode("TOP_BAR", true))
+        assertEquals(TvMenuStyle.SIDEBAR, TvMenuStyle.decode("TOP_BAR", false))
+        assertFalse(TvMenuStyle.TOP_BAR in TvMenuStyle.choices)
         assertEquals(TvMenuStyle.SIDEBAR, TvMenuStyle.decode("SIDEBAR", true))
         assertEquals(TvMenuStyle.HIDDEN_SIDEBAR, TvMenuStyle.decode("unknown", true))
     }
@@ -34,10 +37,11 @@ class TvMenuStyleTest {
         prefs.edit().clear().putBoolean("hide_tv_sidebar", true).commit()
         val repository = AppPreferencesRepository(context)
         assertEquals(TvMenuStyle.HIDDEN_SIDEBAR, repository.personalization.tvMenuStyle)
-        repository.personalization = repository.personalization.copy(tvMenuStyle = TvMenuStyle.TOP_BAR)
-        assertEquals("TOP_BAR", prefs.getString("tv_menu_style", null))
-        assertEquals(TvMenuStyle.TOP_BAR, AppPreferencesRepository(context).personalization.tvMenuStyle)
         repository.personalization = repository.personalization.copy(tvMenuStyle = TvMenuStyle.SIDEBAR)
+        assertEquals("SIDEBAR", prefs.getString("tv_menu_style", null))
+        assertEquals(TvMenuStyle.SIDEBAR, AppPreferencesRepository(context).personalization.tvMenuStyle)
+        // A choice stored by an older version, while the top line was still offered.
+        prefs.edit().putString("tv_menu_style", "TOP_BAR").commit()
         assertEquals(TvMenuStyle.SIDEBAR, AppPreferencesRepository(context).personalization.tvMenuStyle)
     }
 }

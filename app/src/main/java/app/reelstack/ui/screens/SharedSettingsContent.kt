@@ -3,6 +3,7 @@ package app.reelstack.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +61,7 @@ internal fun SharedSettingsContent(category: SettingsCategory, state: ReelstackU
             SubtitleLanguageSettings(options, change)
             SubtitleAppearanceSetting(options.subtitleStyle) { change(options.copy(subtitleStyle = it)) }
             SettingsGroup(stringResource(R.string.settings_language_group))
-            LanguagePreference()
+            LanguagePreference(compact = true)
             SettingsGroup(stringResource(R.string.settings_playback_next_group))
             NextEpisodeSettings(options, change)
             SettingsGroup(stringResource(R.string.settings_playback_quality_group))
@@ -80,12 +81,14 @@ internal fun SharedSettingsContent(category: SettingsCategory, state: ReelstackU
             }
         }
         SettingsCategory.ABOUT -> {
-            AppIdentitySettings(options, change)
             AppIdentity()
+            AppIdentitySettings(options, change)
             LibraryCacheRow(onClearLibraryCache)
             ImageCacheRow()
             CrashReportRow()
             AttributionCard()
+            if (app.reelstack.ui.juleTestDateAllowed) DebugJuleDateRow(preferences)
+            if (app.reelstack.ui.juleTestDateAllowed) DebugJuleResetRow()
         }
     }
 }
@@ -115,5 +118,58 @@ private fun LibraryCacheRow(onClear: () -> Unit) {
     ) {
         onClear()
         cleared = true
+    }
+}
+
+/** Debug and calendar test builds only: pretend it is another day so the advent calendar can be tried out of season. */
+@Composable
+private fun DebugJuleDateRow(preferences: AppPreferencesRepository) {
+    val year = java.time.LocalDate.now().year
+    val choices = listOf<java.time.LocalDate?>(null, java.time.LocalDate.of(year, 11, 24), java.time.LocalDate.of(year, 12, 7),
+        java.time.LocalDate.of(year, 12, 24), java.time.LocalDate.of(year, 12, 27))
+    var current by remember { mutableStateOf(preferences.debugJuleDate) }
+    val label = current?.let { "${it.dayOfMonth}. ${stringResource(if (it.monthValue == 11) R.string.julekalender_debug_nov else R.string.julekalender_debug_des)}" }
+        ?: stringResource(R.string.julekalender_debug_off)
+    SettingsActionRow(stringResource(R.string.julekalender_debug_title), label, "debug-jule-date") {
+        val next = choices[(choices.indexOf(current).coerceAtLeast(0) + 1) % choices.size]
+        preferences.setDebugJuleDate(next)
+        current = next
+    }
+}
+
+/** Calendar test builds only: every profile's calendar episodes become unwatched, from door 1 again. */
+@Composable
+private fun DebugJuleResetRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val summary = if (busy) stringResource(R.string.julekalender_debug_reset_busy)
+        else result?.let { (done, failed) -> stringResource(R.string.julekalender_debug_reset_done, done, failed) }
+            ?: stringResource(R.string.julekalender_debug_reset_hint)
+    SettingsActionRow(stringResource(R.string.julekalender_debug_reset_title), summary, "debug-jule-reset") {
+        if (busy) return@SettingsActionRow
+        val container = (context.applicationContext as? app.reelstack.ReelstackApplication)?.container ?: return@SettingsActionRow
+        busy = true
+        scope.launch {
+            result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val repository = container.connectionRepository
+                val connections = repository.listProfiles().flatMap { repository.list(it.id) }
+                    .filter { (it.kind == ServiceKind.JELLYFIN || it.kind == ServiceKind.EMBY) && it.baseUrl.isNotBlank() && it.token.isNotBlank() }
+                    .distinctBy { Triple(it.kind, it.baseUrl, it.userId) }
+                var failed = 0
+                val done = connections.sumOf { connection ->
+                    runCatching {
+                        val calendars = container.mediaSyncRepository.julekalendrar(connection, java.time.LocalDate.now(), java.time.ZoneId.systemDefault())
+                        resetJulekalenderWatched(calendars,
+                            unplay = { runCatching { container.mediaSyncRepository.setPlayed(connection, it, false) }.onFailure { failed++ } },
+                            clearPlace = { runCatching { container.mediaSyncRepository.clearResume(connection, it) }.onFailure { failed++ } })
+                    }.getOrElse { failed++; 0 }
+                }
+                app.reelstack.data.julekalender.JulekalenderCache.shared.clear()
+                done to failed
+            }
+            busy = false
+        }
     }
 }

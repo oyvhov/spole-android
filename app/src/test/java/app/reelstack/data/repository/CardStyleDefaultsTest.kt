@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Cards look like Stova's by standard: round 20 dp corners and focus that lifts the card. */
+/** Cards are round by standard, 16 dp, a little less than Stova's 20, and focus lifts the card. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "television")
 class CardStyleDefaultsTest {
@@ -25,7 +25,7 @@ class CardStyleDefaultsTest {
     @Test fun aFreshInstallStartsWithStovasCardStyle() {
         val style = AppPreferencesRepository(context).personalization
         assertEquals(ArtworkCorners.ROUND, style.artworkCorners)
-        assertEquals(20, style.artworkCorners.radius)
+        assertEquals(16, style.artworkCorners.radius)
         assertEquals(FocusStyle.LIFT, style.focusStyle)
     }
 

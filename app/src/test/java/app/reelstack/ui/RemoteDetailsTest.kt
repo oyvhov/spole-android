@@ -227,4 +227,39 @@ class RemoteDetailsTest {
         repository.activeProfileId = "kid"
         assertFalse(vm.consumeLauncherReturn())
     }
+
+    @Test fun calendarFromLauncherReturnsToLauncherOnBack() = runTest(dispatcher) {
+        val vm = vm { _, _ -> RemoteMediaDetails("Title", null) }
+        vm.openRemoteJulekalender(ServiceKind.JELLYFIN, "adult", "series", 1)
+        assertEquals(AppSheet.Julekalender("JELLYFIN:series:1"), vm.uiState.value.activeSheet)
+        assertFalse(vm.consumeLauncherReturn())
+        vm.closeSheet()
+        // Back hands over to the launcher with the calendar still showing; it closes once Spole is out of sight.
+        assertTrue(vm.consumeLauncherReturn())
+        assertEquals(AppSheet.Julekalender("JELLYFIN:series:1"), vm.uiState.value.activeSheet)
+        vm.leftForLauncher()
+        assertNull(vm.uiState.value.activeSheet)
+    }
+
+    @Test fun aCalendarOpenedInAppAfterALauncherOneStaysInApp() = runTest(dispatcher) {
+        val vm = vm { _, _ -> RemoteMediaDetails("Title", null) }
+        vm.openRemoteJulekalender(ServiceKind.JELLYFIN, "adult", "series", 1)
+        // The sheet is replaced by another path, not by closing the calendar.
+        vm.openRemoteDetails(ServiceKind.JELLYFIN, "abc")
+        vm.closeSheet()
+        assertTrue(vm.consumeLauncherReturn())
+        vm.openJulekalender("JELLYFIN:series:1")
+        vm.closeJulekalender()
+        assertFalse(vm.consumeLauncherReturn())
+    }
+
+    @Test fun anInAppOpenOverAnArmedLauncherCalendarDoesNotReturnToLauncher() = runTest(dispatcher) {
+        val vm = vm { _, _ -> RemoteMediaDetails("Title", null) }
+        vm.openRemoteJulekalender(ServiceKind.JELLYFIN, "adult", "series", 1)
+        vm.selectTab(AppTab.SETTINGS)
+        vm.closeSheet()
+        vm.openJulekalender("JELLYFIN:series:1")
+        vm.closeSheet()
+        assertFalse(vm.consumeLauncherReturn())
+    }
 }

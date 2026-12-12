@@ -201,6 +201,10 @@ vilje ikkje tek fokus.
 
 **Akseptansekrav**
 
+> Status 11. desember 2026 (greina `design/roleg-tv`): søk har eiga rad øvst i TV-en sin sidemeny, med linje under,
+> og opnar det globale søket. Sett på Shield med prøveutgåva: rada opnar søket, og Tilbake fører til sida ein kom frå.
+> Krava under er ikkje haka av; «to trykk» er i praksis Venstre, Opp/Ned, OK.
+
 - [ ] Søk er nåbart med maks to trykk frå kvar fane.
 - [ ] Skjermtastaturet dukkar aldri opp utan at brukaren valde feltet.
 - [ ] Fokusramma følgjer TV-regelen i resten av appen, og er aldri usynleg mot ein lys plakat.

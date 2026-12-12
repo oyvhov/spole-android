@@ -70,20 +70,7 @@ internal fun SettingsPreferenceRow(
             Text(label, color = TextColor, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
             description?.let { Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            // Lime marks the thumb, not the whole track: a list of switches should not read as
-            // the loudest surface in the app when none of them is an action.
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Primary,
-                checkedTrackColor = SwitchTrackOn,
-                checkedBorderColor = SwitchTrackOn,
-                uncheckedThumbColor = Muted,
-                uncheckedTrackColor = SurfaceRaised,
-                uncheckedBorderColor = ControlOutline,
-            ),
-        )
+        SpoleSwitch(checked)
     }
 }
 
@@ -115,8 +102,25 @@ internal fun SettingsPreferenceAction(
                 Text(it, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        Icon(SpoleIcons.ChevronRight, null, Modifier.padding(top = 2.dp).size(20.dp), tint = Primary)
+        Icon(SpoleIcons.ChevronRight, null, Modifier.padding(top = 2.dp).size(20.dp), tint = Muted)
     }
+}
+
+/**
+ * The app's one switch. The accent marks the thumb, not the whole track: a list of switches should not read
+ * as the loudest surface in the app when none of them is an action.
+ */
+@Composable
+internal fun SpoleSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true,
+    onCheckedChange: ((Boolean) -> Unit)? = null) {
+    Switch(checked, onCheckedChange, modifier, enabled = enabled, colors = SwitchDefaults.colors(
+        checkedThumbColor = Primary,
+        checkedTrackColor = SwitchTrackOn,
+        checkedBorderColor = SwitchTrackOn,
+        uncheckedThumbColor = Muted,
+        uncheckedTrackColor = SurfaceRaised,
+        uncheckedBorderColor = ControlOutline,
+    ))
 }
 
 @Composable

@@ -202,5 +202,34 @@ class LauncherLinkTest {
         )
     }
 
+    @Test fun julekalenderLinkParses() {
+        assertEquals(
+            LauncherLink(ServiceKind.EMBY, "1647", "1647", LauncherAction.JULEKALENDER, season = 1),
+            LauncherLinks.parse("spole://julekalender?kind=emby&user=1647&series=1647&season=1&extra=%C3%B8"),
+        )
+        assertEquals(
+            LauncherLink(ServiceKind.JELLYFIN, "u_1", "s-2", LauncherAction.JULEKALENDER, season = 12),
+            LauncherLinks.parse("spole://julekalender?season=12&series=s%2D2&user=u%5F1&kind=jellyfin"),
+        )
+    }
+
+    @Test fun julekalenderLinkKeepsTheLibraryYearAsItsSeason() {
+        val link = LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=2001")
+        assertEquals(LauncherLink(ServiceKind.EMBY, "u", "s", LauncherAction.JULEKALENDER, season = 2001), link)
+    }
+
+    @Test fun julekalenderLinkRejectsMissingSeason() {
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season="))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=0"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=01"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=10000"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=x"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&season=1"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=s&season=1&season=1"))
+        assertNull(LauncherLinks.parse("spole://julekalender?kind=emby&user=u&series=a:b&season=1"))
+        assertNull(LauncherLinks.parse("spole://julekalender/x?kind=emby&user=u&series=s&season=1"))
+    }
+
     private val validQuery = "kind=jellyfin&user=a&item=b&action=play"
 }

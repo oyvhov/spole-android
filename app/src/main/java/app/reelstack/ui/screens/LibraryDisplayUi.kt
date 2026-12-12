@@ -160,7 +160,7 @@ fun Chip(
     Box(
         Modifier.heightIn(min = app.reelstack.ui.theme.ReelLayout.ControlMinHeight)
             .clip(shape)
-            .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant)
             .focusOutline(interaction, shape)
             .selectable(
                 selected = chosen,
@@ -176,9 +176,8 @@ fun Chip(
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
-            // The selected chip sits on the accent, so its label takes the accent's own contrast
-            // colour rather than the page's warm white.
-            color = if (chosen) MaterialTheme.colorScheme.onPrimary else TextColor,
+            // The selected chip is the light one, so its label is the page's dark.
+            color = if (chosen) MaterialTheme.colorScheme.background else TextColor,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }

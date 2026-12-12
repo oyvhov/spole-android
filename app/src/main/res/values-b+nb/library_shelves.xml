@@ -6,6 +6,8 @@
     <string name="library_favourite_remove">Fjern fra favoritter</string>
     <string name="library_played_mark">Marker som sett</string>
     <string name="library_played_unmark">Marker som usett</string>
+    <string name="library_series_played_mark">Marker hele serien som sett</string>
+    <string name="library_series_played_unmark">Marker hele serien som usett</string>
     <string name="library_card_hint">Hold inne et kort for flere valg</string>
     <string name="library_card_options">Flere valg for %s</string>
     <string name="detail_version">Versjon</string>
@@ -33,6 +35,15 @@
     <string name="player_series_finished">Sesongen er ferdig</string>
     <string name="player_series_finished_hint">Gå tilbake til serien for å velge hva du vil se videre.</string>
     <string name="player_return_to_series">Til serien</string>
+    <string name="player_calendar_door_tomorrow">Luke %d åpner i morgen</string>
+    <plurals name="player_calendar_door_in_days">
+        <item quantity="one">Luke %1$d åpner om %2$d dag</item>
+        <item quantity="other">Luke %1$d åpner om %2$d dager</item>
+    </plurals>
+    <string name="player_calendar_come_back">Kom tilbake da og åpne den.</string>
+    <string name="player_calendar_last_door">Det var den siste luka</string>
+    <string name="player_calendar_merry_christmas">God jul!</string>
+    <string name="player_return_to_calendar">Til kalenderen</string>
     <string name="detail_next_to_play">Neste å spille</string>
     <string name="player_skip_intro">Hopp over intro</string>
     <string name="player_skip_outro">Hopp over rulletekst</string>

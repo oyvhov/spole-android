@@ -30,7 +30,9 @@ internal fun SpoleSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = if (isTelevision() || LocalSettingsButtonStyle.current) RoundedCornerShape(app.reelstack.ui.theme.ReelLayout.ControlCorner) else ButtonDefaults.textShape,
-    colors: ButtonColors = ButtonDefaults.textButtonColors(),
+    /** With an edge round it the button does not need the accent as well; a bare word on a phone does. */
+    colors: ButtonColors = if (isTelevision() || LocalSettingsButtonStyle.current)
+        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface) else ButtonDefaults.textButtonColors(),
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,

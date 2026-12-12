@@ -89,23 +89,25 @@ internal fun Modifier.safeBottomFade(): Modifier = this
  * A control taller than the room that is left is aligned to its own top instead of being scrolled past.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal class SafeBottomBringIntoView(private val bottomInset: Float) : BringIntoViewSpec {
+internal class SafeBottomBringIntoView(private val bottomInset: Float, private val topInset: Float = 0f) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val end = containerSize - bottomInset
         return when {
-            offset >= 0 && offset + size <= end -> 0f
-            offset < 0 && offset + size > end -> 0f
-            offset < 0 -> offset
-            else -> minOf(offset + size - end, offset)
+            offset >= topInset && offset + size <= end -> 0f
+            offset < topInset && offset + size > end -> 0f
+            offset < topInset -> offset - topInset
+            else -> minOf(offset + size - end, offset - topInset)
         }
     }
 }
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun rememberSafeDetailBringIntoView(): BringIntoViewSpec {
-    val inset = with(androidx.compose.ui.platform.LocalDensity.current) { DetailSafeBottom.toPx() }
-    return androidx.compose.runtime.remember(inset) { SafeBottomBringIntoView(inset) }
+internal fun rememberSafeDetailBringIntoView(top: androidx.compose.ui.unit.Dp = 0.dp, bottom: androidx.compose.ui.unit.Dp = DetailSafeBottom): BringIntoViewSpec {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return androidx.compose.runtime.remember(density, top, bottom) {
+        with(density) { SafeBottomBringIntoView(bottom.toPx(), top.toPx()) }
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -117,3 +119,9 @@ internal object DetailBringIntoView : BringIntoViewSpec {
         else -> offset + size - containerSize
     }
 }
+
+/** Keeps the remote's row out of the fades a list has with [softScrollEdges], so its ring is always whole. */
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun FocusClearOfSoftEdges(content: @Composable () -> Unit) = CompositionLocalProvider(
+    LocalBringIntoViewSpec provides rememberSafeDetailBringIntoView(SoftScrollEdge + 4.dp, SoftScrollEdge + 4.dp), content = content)

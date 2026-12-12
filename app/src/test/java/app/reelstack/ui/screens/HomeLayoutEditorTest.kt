@@ -95,7 +95,7 @@ class HomeLayoutEditorTest {
         val state = open(ReelstackUiState(connections = listOf(jellyfin)))
         val nextUp = HomeRowKey(HomeRowKind.NEXT_UP, ServiceKind.JELLYFIN)
 
-        repeat(2) { row("home-layout-up-${nextUp.id}").performClick() }
+        repeat(3) { row("home-layout-up-${nextUp.id}").performClick() }
 
         assertEquals(nextUp, editableHomeRows(state()).first())
         row("home-layout-up-${nextUp.id}").assertIsNotEnabled()

@@ -14,7 +14,6 @@ import app.reelstack.data.model.seerrStatusDescription
 import app.reelstack.data.model.seerrStatusLabel
 import app.reelstack.data.model.tmdbScore
 import app.reelstack.data.network.RemoteMediaDetails
-import app.reelstack.data.network.toLibraryMedia
 import app.reelstack.data.repository.SessionScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +55,7 @@ internal class DetailsCoordinator(
     private var detailRequest = 0L
     private var episodesJob: Job? = null
     private data class EpisodeReturn(val seriesKey: String, val connection: ServiceConnection,
-        val details: ContentDetails, val browse: app.reelstack.data.model.SeriesBrowse)
+        val details: ContentDetails, val browse: app.reelstack.data.model.SeriesBrowse, val reloadSeasons: Boolean = false)
     private var episodeReturn: EpisodeReturn? = null
     private val detailHistory = ArrayDeque<EpisodeReturn>()
     private var personJob: Job? = null
@@ -155,6 +154,7 @@ internal class DetailsCoordinator(
             episodesJob?.cancel()
             _uiState.update { it.copy(activeSheet = AppSheet.TitleDetails(previous.details.key),
                 contentDetails = previous.details, seriesBrowse = previous.browse) }
+            if (previous.reloadSeasons) reloadVisibleSeasons(previous.connection, previous.browse.seriesId, previous.details.played)
             return true
         }
         return false
@@ -229,7 +229,7 @@ internal class DetailsCoordinator(
             personTrail.openedTitleElsewhere()
         }
         val state = _uiState.value
-        val media = knownLibraryMedia(state).firstOrNull { it.id == id } ?: return
+        val media = state.loadedLibraryMedia(::words).firstOrNull { it.id == id } ?: return
         val connection = _uiState.value.connections.firstOrNull {
             it.kind == media.source && it.baseUrl.isNotBlank() && it.token.isNotBlank()
         }
@@ -338,7 +338,7 @@ internal class DetailsCoordinator(
     fun openRemoteDetails(kind: ServiceKind, itemId: String) {
         if (!isRemoteDetailsTarget(kind, itemId)) return
         val state = _uiState.value
-        val cached = knownLibraryMedia(state).firstOrNull { it.source == kind && it.remoteId == itemId }
+        val cached = state.loadedLibraryMedia(::words).firstOrNull { it.source == kind && it.remoteId == itemId }
         if (cached != null) {
             openLibraryDetails(cached.id)
             return
@@ -380,14 +380,6 @@ internal class DetailsCoordinator(
         }
     }
 
-    /** Every library title the session has on screen, including Home shelves, the kid library and the open library page. */
-    private fun knownLibraryMedia(state: ReelstackUiState): Sequence<LibraryMedia> =
-        sequenceOf(listOfNotNull(state.libraryDetailMedia), state.resume, state.nextUp, state.favourites, state.recentMovies,
-            state.recentSeries, state.librarySearchResults, state.globalSearch.libraryResults, state.libraryPeeks.values.flatten(),
-            state.libraryShelves.resume, state.libraryShelves.nextUp, state.homeShelfMedia.values.flatten(), state.kidsLibrary,
-        ).flatMap { it.asSequence() } +
-            state.libraryEntries.asSequence().map { it.toLibraryMedia(state.librarySource, R.drawable.media_placeholder, words(it.facts)) }
-
     private fun ContentDetails.withRemoteDetails(remote: RemoteMediaDetails) = copy(
         title = remote.title ?: title, tagline = remote.tagline ?: tagline, cast = remote.cast,
         backdropUrl = remote.backdropUrl ?: backdropUrl, logoUrl = remote.logoUrl ?: logoUrl,
@@ -416,7 +408,7 @@ internal class DetailsCoordinator(
      * series page rather than to the episode. The first season is opened straight away, because a
      * list of season names with nothing under them answers nothing.
      */
-    private fun loadSeasons(connection: ServiceConnection, media: LibraryMedia) {
+    private fun loadSeasons(connection: ServiceConnection, media: LibraryMedia, refreshedPlayed: Boolean? = null) {
         seasonsJob?.cancel()
         episodesJob?.cancel()
         // A series is browsed by its own id; an episode is browsed by its parent's, because the
@@ -431,8 +423,18 @@ internal class DetailsCoordinator(
             return
         }
         val seriesId = target.seriesId
-        _uiState.update { it.copy(seriesBrowse = app.reelstack.data.model.SeriesBrowse(
-            seriesId = seriesId, openedFor = media.id, loading = true)) }
+        _uiState.update { current ->
+            val browse = current.seriesBrowse
+            val loading = if (refreshedPlayed != null && browse.seriesId == seriesId && browse.openedFor == media.id) {
+                fun updated(items: List<LibraryMedia>) = items.map {
+                    if (it.available) it.copy(played = refreshedPlayed, progress = 0f,
+                        unplayedItemCount = if (refreshedPlayed) 0 else null) else it
+                }
+                browse.copy(nextUp = null, seasons = updated(browse.seasons), episodes = updated(browse.episodes),
+                    loading = true, error = null)
+            } else app.reelstack.data.model.SeriesBrowse(seriesId = seriesId, openedFor = media.id, loading = true)
+            current.copy(seriesBrowse = loading)
+        }
         seasonsJob = operationScope.launch {
             // Where the reader is in the series does not depend on the season list. Asking for
             // both at once puts the episodes on screen one round trip (sometimes two) sooner.
@@ -468,8 +470,30 @@ internal class DetailsCoordinator(
                 ?.let { own -> seasons.firstOrNull { it.episode == own } }
                 ?: nextUp?.let { next -> seasons.firstOrNull { it.episode == next.season } }
                 ?: seasons.firstOrNull()
-            (target.initialSeasonId ?: opening?.remoteId)?.let { selectSeason(it) }
+            val preferred = _uiState.value.seriesBrowse.selectedSeasonId.takeIf { id ->
+                refreshedPlayed != null && seasons.any { it.remoteId == id }
+            }
+            (preferred ?: target.initialSeasonId ?: opening?.remoteId)?.let { loadSeasonEpisodes(it, refresh = refreshedPlayed != null) }
         }
+    }
+
+    /** A recursive server write can change the open season and any episode saved for Back. */
+    fun refreshWatchedSeries(connection: ServiceConnection, seriesId: String, played: Boolean) {
+        fun EpisodeReturn.afterWrite() =
+            if (this.connection != connection || browse.seriesId != seriesId || details.source != connection.kind) this
+            else copy(details = details.copy(played = played, progress = 0f, remainingMinutes = null), reloadSeasons = true)
+        episodeReturn = episodeReturn?.afterWrite()
+        for (index in detailHistory.indices) detailHistory[index] = detailHistory[index].afterWrite()
+        reloadVisibleSeasons(connection, seriesId, played)
+    }
+
+    private fun reloadVisibleSeasons(connection: ServiceConnection, seriesId: String, played: Boolean) {
+        val state = _uiState.value
+        val details = state.contentDetails ?: return
+        val browse = state.seriesBrowse
+        if (details.source != connection.kind || browse.seriesId != seriesId || browse.openedFor != details.key) return
+        val media = mediaActionTarget(state, details.key) ?: return
+        loadSeasons(connection, media.copy(seriesId = seriesId), refreshedPlayed = played)
     }
 
     /**
@@ -481,18 +505,21 @@ internal class DetailsCoordinator(
      * and down again around every season change. The screen shows placeholders of the old height
      * for as long as the flag is set, and nothing that picks an episode to play reads stale ones.
      */
-    fun selectSeason(seasonId: String) {
+    fun selectSeason(seasonId: String) = loadSeasonEpisodes(seasonId, refresh = false)
+
+    private fun loadSeasonEpisodes(seasonId: String, refresh: Boolean) {
         val state = _uiState.value
         val browse = state.seriesBrowse
         if (browse.seriesId.isBlank() ||
-            browse.selectedSeasonId == seasonId && !browse.episodesStale && browse.episodes.isNotEmpty()) return
+            !refresh && browse.selectedSeasonId == seasonId && !browse.episodesStale && browse.episodes.isNotEmpty()) return
         val connection = state.connections.firstOrNull {
             it.kind == state.contentDetails?.source && it.token.isNotBlank()
         } ?: return
         val seriesId = browse.seriesId
         episodesJob?.cancel()
         _uiState.update { it.copy(seriesBrowse = it.seriesBrowse.copy(selectedSeasonId = seasonId,
-            episodesStale = it.seriesBrowse.episodes.isNotEmpty(), loading = true, upcomingError = null)) }
+            episodesStale = it.seriesBrowse.episodes.isNotEmpty() && (it.seriesBrowse.selectedSeasonId != seasonId || it.seriesBrowse.episodesStale),
+            loading = true, upcomingError = null)) }
         episodesJob = operationScope.launch {
             val loaded = runCatching {
                 withContext(ioDispatcher) { mediaSyncRepository.episodes(connection, seriesId, seasonId) }

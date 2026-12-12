@@ -16,6 +16,30 @@ Når startaren opna biblioteket, går siste Tilbake frå rota av det tilbake til
 frå tittel-detaljar (`LibraryCoordinator.atLauncherLibraryRoot`). Inne i ei mappe går Tilbake først opp
 i biblioteket.
 
+## Opne ein julekalender
+
+```text
+spole://julekalender?kind=jellyfin|emby&user=<id>&series=<id>&season=<n>
+```
+
+Opnar kalenderarket for ein julekalender (serie og sesong) i vaksen- eller barneskalet, frå Heim. `user` og `series` følgjer ID-krava nedanfor. `season` er sesongnummeret i biblioteket, med éin til fire siffer utan leiande null. «Nissene på låven» brukar til dømes 2001. Alle fire parameterane må vere med nøyaktig éin gong. Spole ignorerer ukjende parameter. Kontoval og barnemodusgrenser er som for `library`. Lenkja har eige filter for verten `julekalender` i manifestet. Siste Tilbake frå arket går til startaren, som frå tittel-detaljar. Kalenderen blir henta frå tenaren når arket opnar. Finst han ikkje, viser arket «prøv igjen».
+
+Radene `row` = `julekalender` kjem i `rows?kind=&user=`, éi per kalender, berre frå 24. november til 24. desember, og berre for kalendrar profilen ikkje har skjult. Spole hentar kalendrane på same tråd som dei andre radene. Datoen er den same som appen brukar: i debugbygg feilsøkingsdatoen, ellers ein førehandsvisingsdato (`spole_jule_date`) som berre gjeld så lenge Spole-prosessen som fekk han lever, og aldri for ein barneprofil, elles klokka. Kolonnar i tillegg til dei vanlege (`kind` med små bokstavar, `user`, `server`, `title` = serietittelen utan landskode, `series`, `season`, `episode` = luka, `poster`, `backdrop`, `logo`):
+
+| Kolonne | Innhald |
+| --- | --- |
+| `id` | Episode-ID-en bak `door`. |
+| `calendar` | `KIND:seriesId:season`, til dømes `EMBY:1647:1`; same tal som i lenkja. |
+| `door` | Første luka som kan opnast og ikkje er opna i år (dagens eller ei tidlegare); når alle er opna, den siste. |
+| `opened` | Opna luker, 0–24. |
+| `behind` | Luker som kan opnast no, men ikkje er opna. |
+| `theme` | Temanøkkel. |
+| `night`, `mid`, `accent`, `warm`, `text` | Paletten som `#RRGGBB`. |
+| `days_until` | Dagar til 1. desember; tom frå 1. desember. |
+| `today` | Dagens lukenummer, 1–24, i adventstida (1.–24. desember); tom elles. Skil seg frå `door` når ei tidlegare luke står uopna. |
+
+Andre rader har tomme kalenderkolonnar.
+
 ## Opne Spole som ein profil
 
 ```text

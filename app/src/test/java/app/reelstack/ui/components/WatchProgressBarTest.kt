@@ -103,7 +103,7 @@ class WatchProgressBarTest {
         assertEquals(0f, bounds(WatchProgressFillTag).width.value, .01f)
     }
 
-    @Test fun theTrackIsWhiteAtThirtyPercentAndTheFillIsTheAccent() {
+    @Test fun theFillIsWarmWhiteOnAHalfDarkTrackAndNeverTheAccent() {
         show(.5f)
         val image = rule.runOnIdle { drawnContent(rule.activity) }
         val density = rule.density.density
@@ -111,13 +111,13 @@ class WatchProgressBarTest {
         val y = ((bar.top.value + bar.height.value / 2) * density).toInt()
         val fill = image.getPixel((bar.left.value * density + 20).toInt(), y)
         val track = image.getPixel(((bar.left.value + artworkWidth.value * .75f) * density).toInt(), y)
-        // White at 30 % over the black artwork is 0.3 * 255 = 77 on every channel.
-        near("track red", 77, android.graphics.Color.red(track))
-        near("track green", 77, android.graphics.Color.green(track))
-        near("track blue", 77, android.graphics.Color.blue(track))
-        // FOREST and LIME are the defaults: #D5F478.
-        near("fill red", 0xD5, android.graphics.Color.red(fill))
-        near("fill green", 0xF4, android.graphics.Color.green(fill))
-        near("fill blue", 0x78, android.graphics.Color.blue(fill))
+        // Black at 50 % over the black artwork stays black.
+        near("track red", 0, android.graphics.Color.red(track))
+        near("track green", 0, android.graphics.Color.green(track))
+        near("track blue", 0, android.graphics.Color.blue(track))
+        // The text colour, #F3F3EC, whatever the accent is: progress is not something to press.
+        near("fill red", 0xF3, android.graphics.Color.red(fill))
+        near("fill green", 0xF3, android.graphics.Color.green(fill))
+        near("fill blue", 0xEC, android.graphics.Color.blue(fill))
     }
 }

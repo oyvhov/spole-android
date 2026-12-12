@@ -88,6 +88,8 @@ data class PlaybackSession(
     val quality: String,
     val paused: Boolean,
     val artworkUrl: String? = null,
+    /** The title's wide picture, for a page that shows the session larger than a card. */
+    val backdropUrl: String? = null,
     val sessionId: String? = null,
     val source: ServiceKind? = null,
     /** The numbers behind [subtitle], so the card can spell them the way every shelf does. */
@@ -153,6 +155,7 @@ data class LibraryMedia(
     val unplayedItemCount: Int? = null,
     val thumbnailUrl: String? = null,
     val bannerUrl: String? = null,
+    val productionYear: Int? = null,
 ) {
     /**
      * A series, whatever the server called it.

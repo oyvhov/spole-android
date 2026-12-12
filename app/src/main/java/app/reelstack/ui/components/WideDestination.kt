@@ -21,7 +21,7 @@ import app.reelstack.ui.theme.*
 import app.reelstack.ui.theme.SpoleMotion
 import app.reelstack.ui.theme.motionTween
 
-/** A shared tablet destination: touch, keyboard and D-pad use the same focus/selection model. */
+/** A tablet's way out of the settings list to a page of its own, on the same lines as the categories around it: touch, keyboard and D-pad use the same focus/selection model. */
 @Composable
 internal fun WideDestination(
     label: String,
@@ -34,7 +34,7 @@ internal fun WideDestination(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(16.dp)
 
-    val targetTint = if (selected || focused) Primary else Muted
+    val targetTint = if (selected || focused) app.reelstack.ui.theme.Text else Muted
     val animatedTint by animateColorAsState(
         targetValue = targetTint,
         animationSpec = motionTween(SpoleMotion.FocusMs),
@@ -51,7 +51,7 @@ internal fun WideDestination(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = 52.dp)
             .settingsSurface(interaction, shape, selected)
             .selectable(
                 selected = selected,
@@ -60,11 +60,11 @@ internal fun WideDestination(
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SettingsIconBadge(icon, animatedTint, 36.dp)
+        SettingsIconBadge(icon, animatedTint, 32.dp)
         Text(
             label,
             modifier = Modifier.weight(1f),

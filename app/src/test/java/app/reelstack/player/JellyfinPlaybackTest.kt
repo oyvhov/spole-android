@@ -97,6 +97,12 @@ class JellyfinPlaybackTest {
     @Test fun watchedAndOutOfRangeResumeRestartAtZero() {
         assertEquals(0L,parsePlayable(obj("""{"Id":"film","Type":"Movie","RunTimeTicks":10,"UserData":{"Played":true,"PlaybackPositionTicks":90000000}}""")).resumeMs)
     }
+    @Test fun aWatchedFilmBeingSeenAgainKeepsItsPosition() {
+        // 88 % into a film already marked watched: the server's position is where «Hald fram» must start.
+        val item = parsePlayable(obj("""{"Id":"film","Type":"Movie","RunTimeTicks":61200000000,"UserData":{"Played":true,"PlaybackPositionTicks":54069700000}}"""))
+        assertEquals(5_406_970L, item.resumeMs)
+        assertEquals(5_406_970L, playbackStartPosition(item.resumeMs, item.durationMs, item.played, autoResume = true))
+    }
     @Test fun verifiesPersonalIdentityAndPlaybackPolicy() {
         val fixture=Fixture(); val client=JellyfinPlaybackClient(fixture,"device")
         assertEquals("u1",client.verify(connection))

@@ -92,7 +92,7 @@ internal fun HomeLayoutEditor(state: ReelstackUiState, actions: HomeEditorAction
     val largeCanvas = isTelevision() || windowLayoutPolicy().useTabletCanvas
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth(.94f).fillMaxHeight(.92f).testTag("home-layout-editor"),
-            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.background) {
+            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.home_layout_title), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.home_layout_intro), style = MaterialTheme.typography.bodyMedium,
@@ -124,7 +124,9 @@ internal fun HomeLayoutEditor(state: ReelstackUiState, actions: HomeEditorAction
                         Text(stringResource(R.string.home_layout_hide_all_from, selectedSource.displayName))
                     }
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("home-layout-list"),
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                FocusClearOfSoftEdges {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().softScrollEdges(listState).testTag("home-layout-list"), state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // The feature sits above every row, so it leads the list; it has no place to move to.
                     if (largeCanvas && filter == FILTER_ALL) item(key = "home-layout-feature") {
@@ -199,6 +201,7 @@ internal fun HomeLayoutEditor(state: ReelstackUiState, actions: HomeEditorAction
                         }
                     }
                 }
+                }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // A Material button shows no focus of its own on a television; these two are the
@@ -206,6 +209,7 @@ internal fun HomeLayoutEditor(state: ReelstackUiState, actions: HomeEditorAction
                     val resetInteraction = remember { MutableInteractionSource() }
                     val doneInteraction = remember { MutableInteractionSource() }
                     TextButton(onClick = { actions.onLayoutChange(HomeLayout.DEFAULT) }, interactionSource = resetInteraction,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
                         modifier = Modifier.heightIn(min = 48.dp).focusOutline(resetInteraction, CircleShape).testTag("home-layout-reset")) {
                         Text(stringResource(R.string.home_layout_reset))
                     }
@@ -250,6 +254,7 @@ private fun HomeLayoutRow(
     val librariesButton: (@Composable RowScope.() -> Unit)? = if (libraries == null) null else { {
         val openInteraction = remember { MutableInteractionSource() }
         TextButton(onClick = onOpen, interactionSource = openInteraction,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).focusOutline(openInteraction, CircleShape)
                 .testTag("home-layout-libraries-${row.id}")) {
             Icon(SpoleIcons.Tune, null, Modifier.size(18.dp))
@@ -362,4 +367,5 @@ internal fun homeRowKindTitle(kind: HomeRowKind): String = stringResource(when (
     HomeRowKind.RECENT_RELEASES -> R.string.home_recent_releases
     HomeRowKind.UPCOMING -> R.string.home_upcoming
     HomeRowKind.SMART_SHELF -> R.string.smart_shelves_title
+    HomeRowKind.JULEKALENDER -> R.string.julekalender_todays_doors
 })

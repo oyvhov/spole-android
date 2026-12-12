@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="julekalender_debug_title">Advent date (debug)</string>
+    <string name="julekalender_debug_reset_title">Reset calendars (debug)</string>
+    <string name="julekalender_debug_reset_hint">Calendar episodes on every profile become unwatched</string>
+    <string name="julekalender_debug_reset_busy">Resetting…</string>
+    <string name="julekalender_debug_reset_done">%1$d episodes reset, %2$d failed</string>
+    <string name="julekalender_debug_off">Off</string>
+    <string name="julekalender_debug_nov">Nov</string>
+    <string name="julekalender_debug_des">Dec</string>
+    <string name="julekalender_title">Advent calendar</string>
+    <string name="julekalender_season_of">Season %1$d of %2$d</string>
+    <string name="julekalender_season_year">%1$s · %2$d</string>
+    <string name="julekalender_badge_tomorrow">New tomorrow</string>
+    <string name="julekalender_badge_caught_up">Caught up</string>
+    <string name="julekalender_badge_finished">Complete</string>
+    <string name="julekalender_door_title">Door %d</string>
+    <string name="julekalender_state_today">Today\'s door</string>
+    <string name="julekalender_state_opened">Opened</string>
+    <string name="julekalender_state_ready">Ready</string>
+    <string name="julekalender_state_locked">Opens %s</string>
+    <string name="julekalender_surprise">A surprise</string>
+    <string name="julekalender_progress">%1$d of 24 opened</string>
+    <string name="julekalender_progress_tomorrow">%1$d of 24 opened · New tomorrow</string>
+    <plurals name="julekalender_doors_ready">
+        <item quantity="one">%d door ready</item>
+        <item quantity="other">%d doors ready</item>
+    </plurals>
+    <plurals name="julekalender_opens_in">
+        <item quantity="one">Door %1$d opens in one day</item>
+        <item quantity="other">Door %1$d opens in %2$d days</item>
+    </plurals>
+    <string name="julekalender_missing">This door is not on the server</string>
+    <string name="julekalender_open_anyway_title">Open door %d now?</string>
+    <string name="julekalender_open_anyway">Open anyway</string>
+    <string name="julekalender_wait">Wait</string>
+    <string name="julekalender_load_failed">Could not load the doors</string>
+    <string name="julekalender_retry">Try again</string>
+    <string name="julekalender_open">Open the advent calendar</string>
+    <string name="julekalender_todays_doors">Today\'s doors</string>
+    <plurals name="julekalender_begins_in">
+        <item quantity="one">Door 1 opens in one day</item>
+        <item quantity="other">Door 1 opens in %d days</item>
+    </plurals>
+    <string name="julekalender_minutes">%d min</string>
+    <string name="julekalender_hide_todays">Hide from Today\'s doors</string>
+    <string name="julekalender_remove_all_continue">Remove all advent calendars from Continue watching</string>
+    <string name="julekalender_show_todays">Show in Today\'s doors</string>
+    <string name="julekalender_today_tag">Today</string>
+    <string name="julekalender_headline_today">Door %d – today</string>
+    <string name="julekalender_card_ready">Door %d is ready</string>
+    <string name="julekalender_headline_tomorrow_part">tomorrow</string>
+    <plurals name="julekalender_headline_in_days">
+        <item quantity="one">in %d day</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
+    <string name="julekalender_all">All advent calendars</string>
+    <plurals name="julekalender_all_count">
+        <item quantity="one">%d calendar</item>
+        <item quantity="other">%d calendars</item>
+    </plurals>
+    <string name="julekalender_show_fewer">Show fewer</string>
+    <string name="julekalender_state_started">Started</string>
+    <string name="julekalender_minutes_left">%d min left</string>
+    <string name="julekalender_removed_continue">Taken out of Continue watching</string>
+    <string name="julekalender_nothing_in_continue">Nothing from this calendar in Continue watching</string>
+</resources>

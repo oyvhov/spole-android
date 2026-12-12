@@ -121,9 +121,10 @@ internal fun BoxScope.TvPlaybackOverlay(state: PlayerScreenState, shown: Boolean
         return
     }
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = .65f), .25f to Color.Transparent,
-        .52f to Color.Transparent, 1f to Color.Black.copy(alpha = .90f))).testTag("player-controls"))
-    Column(Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 27.dp)
+        // The picture keeps its middle: the shade is as deep as the words need and eases out, with no visible edge.
+        0f to Color.Black.copy(alpha = .62f), .12f to Color.Black.copy(alpha = .30f), .28f to Color.Transparent,
+        .60f to Color.Transparent, .80f to Color.Black.copy(alpha = .48f), 1f to Color.Black.copy(alpha = .86f))).testTag("player-controls"))
+    Column(Modifier.align(Alignment.TopStart).padding(horizontal = 60.dp, vertical = 27.dp)
         .fillMaxWidth(if (nextFocus == null) .76f else .46f)) {
         var logoFailed by remember(state.logoUrl) { mutableStateOf(false) }
         if (state.logoUrl != null && !logoFailed) {
@@ -140,7 +141,7 @@ internal fun BoxScope.TvPlaybackOverlay(state: PlayerScreenState, shown: Boolean
             style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .72f),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    PlayerOsdClock(Modifier.align(Alignment.TopEnd).padding(horizontal = 48.dp, vertical = 27.dp))
+    PlayerOsdClock(Modifier.align(Alignment.TopEnd).padding(horizontal = 60.dp, vertical = 27.dp))
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onFocusChanged { onFocusWithin(it.hasFocus) }.focusGroup()
         .padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -206,15 +207,16 @@ internal fun BoxScope.TvPlaybackOverlay(state: PlayerScreenState, shown: Boolean
                     (size.width * progress).coerceIn(radius, size.width.coerceAtLeast(radius * 2) - radius), size.height / 2), radius)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(playbackTime(position, padHours), style = MaterialTheme.typography.labelLarge, color = Color.White)
+        // One line under the timeline: where you are, what is left, and the one way on to sound, text and the rest.
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(playbackTime(position, padHours), style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Spacer(Modifier.weight(1f))
             if (state.durationMs > 0) Text(
                 stringResource(R.string.player_time_remaining, playbackTime(playbackRemainingMs(state.durationMs, position))),
                 modifier = Modifier.testTag("player-time-remaining"),
-                style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = .85f))
-        }
-        if (!kids) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TvPlayerAction(SpoleIcons.Tune, stringResource(R.string.player_options), "player-options",
+                style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = .72f))
+            Spacer(Modifier.width(12.dp))
+            if (!kids) TvPlayerAction(SpoleIcons.Tune, stringResource(R.string.player_options), "player-options",
                 Modifier.focusRequester(optionsFocus).focusProperties { up = playFocus },
                 labelVisible = true) { onInteraction(); onOptions() }
         }
@@ -257,7 +259,7 @@ internal fun TvPlayerAction(icon: ImageVector, label: String, tag: String, modif
     val focused by interaction.collectIsFocusedAsState()
     // No tooltip over the video: a floating name on a television only covers the picture. The
     // name stays the button's description for TalkBack.
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(14.dp)
     // The transport row used to draw its own 1.5 dp edge while every card in the app used
     // `focusOutline` — two different answers to the same question, and the weaker one sat over
     // moving video where contrast is worst. One treatment now, plus the same lift the rails have.

@@ -21,7 +21,9 @@ Jellyfin or Emby, and track your requests from Seerr.
 [1.1.0](https://github.com/oyvhov/spole-android/releases/tag/v1.1.0).
 It is signed for in-place updates over earlier Spole beta releases. The source for
 this build is available on [main](https://github.com/oyvhov/spole-android/tree/main).
-Pre-release builds are published under [Releases](https://github.com/oyvhov/spole-android/releases).
+The current test build is
+[1.2.0-beta1](https://github.com/oyvhov/spole-android/releases/tag/v1.2.0-beta1), with a calmer design on every
+screen size. Pre-release builds are published under [Releases](https://github.com/oyvhov/spole-android/releases).
 
 Local development after beta17 includes a consolidated playback menu, offline progress,
 native ASS subtitles and seek previews. These changes are not in the public beta17 APK;

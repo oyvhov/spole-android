@@ -138,7 +138,7 @@ private const val NEW_FOR_MILLIS = 14L * 24 * 60 * 60_000
 internal fun SmartShelfPage(state: ReelstackUiState, shelf: SmartShelf, onOpen: (String) -> Unit, onBack: () -> Unit,
     onEdit: () -> Unit, onRetry: () -> Unit,
     /** How far the television's menu line reaches down; the page keeps its room and the line leaves with it. */
-    topInset: Dp = 0.dp) {
+    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp) {
     val tv = isTelevision()
     val gutter = if (tv) 32.dp else ReelLayout.Gutter
     // About seven covers across a television and three or four on a phone, where the library grid fits five and two.
@@ -208,7 +208,7 @@ internal fun SmartShelfPage(state: ReelstackUiState, shelf: SmartShelf, onOpen: 
         state = grid,
         columns = GridCells.Adaptive(cell),
         contentPadding = PaddingValues(start = gutter, end = gutter, top = topInset,
-            bottom = if (tv) ReelLayout.TvSafeEdge + 24.dp else 32.dp),
+            bottom = if (tv) ReelLayout.TvSafeEdge + 24.dp else 32.dp + bottomInset),
         horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -471,9 +471,9 @@ private fun SmartShelfCard(entry: RemoteLibraryItem, source: ServiceKind, onClic
                 Modifier.fillMaxSize(), fallbackRes = R.drawable.media_placeholder, source = source,
                 requestSize = IntSize(widthPx, widthPx * 3 / 2))
             if (isNew) Text(stringResource(R.string.smart_shelf_new_badge), style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = androidx.compose.ui.graphics.Color.White,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp)
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .62f)).padding(horizontal = 8.dp, vertical = 2.dp)
                     .testTag("smart-new-${entry.id}"))
             LibraryCardStatus(entry, LibraryDisplay(), Modifier.align(Alignment.TopEnd).padding(5.dp))
             entry.progress?.takeIf { it > 0f }?.let { progress ->

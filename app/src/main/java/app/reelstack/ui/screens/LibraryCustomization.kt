@@ -118,7 +118,9 @@ internal fun LibraryEditorDialog(state: ReelstackUiState, onRetry: () -> Unit, o
                 Text(stringResource(R.string.refine_library_edit), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.library_editor_intro), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("library-editor-list"),
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                FocusClearOfSoftEdges {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().softScrollEdges(listState).testTag("library-editor-list"), state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (connection != null) {
                         item(key = "libraries-heading") {
@@ -220,6 +222,7 @@ internal fun LibraryEditorDialog(state: ReelstackUiState, onRetry: () -> Unit, o
                                 options.showLibraryTitle, "library-title") { change(options.copy(showLibraryTitle = it)) }
                         }
                     }
+                }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     val doneInteraction = remember { MutableInteractionSource() }

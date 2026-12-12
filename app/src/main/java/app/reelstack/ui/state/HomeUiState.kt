@@ -49,6 +49,10 @@ data class HomeUiState(
     /** The smart shelves with a row on Home, and the titles each row holds, keyed by the row's id. */
     val smartShelves: List<app.reelstack.data.model.SmartShelf> = emptyList(),
     val homeShelfMedia: Map<String, List<LibraryMedia>> = emptyMap(),
+    /** The advent calendars found on the servers, and the date the row is judged by (null: no row). */
+    val julekalendrar: List<app.reelstack.data.julekalender.Julekalender> = emptyList(),
+    val julekalenderDate: java.time.LocalDate? = null,
+    val julekalenderHidden: Set<String> = emptySet(),
 ) {
     val configuredCount: Int get() = connections.count { it.baseUrl.isNotBlank() }
 }
@@ -82,6 +86,8 @@ fun ReelstackUiState.toHomeUiState(): HomeUiState = HomeUiState(
     homeLayout = effectiveHomeLayout,
     smartShelves = smartShelves,
     homeShelfMedia = homeShelfMedia,
+    julekalendrar = julekalendrar,
+    julekalenderHidden = julekalenderHidden,
 )
 
 /** Prefer a verified personal identity, never the owner represented by a shared API key. */

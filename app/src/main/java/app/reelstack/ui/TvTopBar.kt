@@ -48,8 +48,8 @@ import app.reelstack.ui.theme.SpoleMotion
 import app.reelstack.ui.theme.motionTween
 import app.reelstack.ui.components.profileFlightTarget
 
-/** The page does not repeat the corner actions when the television's menu already carries them. */
-internal val LocalTopBarCarriesAccount = compositionLocalOf { false }
+/** The page does not repeat the corner actions (search, who is watching) when the television's menu already carries them. */
+internal val LocalMenuCarriesAccount = compositionLocalOf { false }
 
 /** How far the page under the television's menu has scrolled from its own top; the menu rides up as far. */
 internal class TopMenuLift {

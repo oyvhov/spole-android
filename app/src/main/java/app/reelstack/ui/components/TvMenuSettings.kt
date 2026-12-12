@@ -56,28 +56,21 @@ private fun TvMenuOrderEditor(order: List<String>, names: Map<String, String>, h
     val focus = remember(order.toSet()) { order.associateWith { listOf(FocusRequester(), FocusRequester()) } }
     order.forEachIndexed { index, id -> key(id) {
         val visible = id !in hidden || id in required
-        Column(Modifier.fillMaxWidth().heightIn(min = 72.dp)
-            .testTag("menu-order-card-$id")
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                Text("${index + 1}", color = Muted, style = MaterialTheme.typography.labelMedium)
+        val name: @Composable (Modifier) -> Unit = { modifier ->
+            Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(menuIcon(id), null, Modifier.size(22.dp), tint = Muted)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(names.getValue(id), style = MaterialTheme.typography.titleMedium,
+                        color = if (visible) MaterialTheme.colorScheme.onSurface else Muted)
+                    Text(when {
+                        id in required -> stringResource(R.string.menu_status_always_visible)
+                        visible -> stringResource(R.string.menu_status_visible)
+                        else -> stringResource(R.string.menu_status_hidden)
+                    }, style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
             }
-            Icon(menuIcon(id), null, Modifier.size(22.dp), tint = Muted)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(names.getValue(id), style = MaterialTheme.typography.titleMedium,
-                    color = if (visible) MaterialTheme.colorScheme.onSurface else Muted)
-                Text(when {
-                    id in required -> stringResource(R.string.menu_status_always_visible)
-                    visible -> stringResource(R.string.menu_status_visible)
-                    else -> stringResource(R.string.menu_status_hidden)
-                },
-                    style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End) {
+        }
+        val switch: @Composable () -> Unit = {
             // The switch's own focus box is 48 dp around a 32 dp track; this pill sits evenly around the track.
             val switchInteraction = remember { MutableInteractionSource() }
             Box(Modifier.focusBleed(8.dp).focusOutline(switchInteraction, CircleShape).clip(CircleShape)
@@ -85,9 +78,10 @@ private fun TvMenuOrderEditor(order: List<String>, names: Map<String, String>, h
                     enabled = id !in required, role = Role.Switch) { onVisible(id, it) }
                 .padding(horizontal = 8.dp, vertical = 8.dp)
                 .testTag("menu-visible-$id").semantics { contentDescription = names.getValue(id) }) {
-                Switch(checked = visible, onCheckedChange = null, enabled = id !in required)
+                SpoleSwitch(visible, enabled = id !in required)
             }
-            Spacer(Modifier.weight(1f))
+        }
+        val arrows: @Composable () -> Unit = {
             listOf(-1, 1).forEachIndexed { button, direction ->
                 val target = index + direction
                 IconButton(onClick = {
@@ -102,6 +96,19 @@ private fun TvMenuOrderEditor(order: List<String>, names: Map<String, String>, h
                         stringResource(if (direction < 0) R.string.home_order_up else R.string.home_order_down, names.getValue(id)))
                 }
             }
+        }
+        // One line wherever the name keeps its room, as in the page editors; two on a phone and at large text.
+        BoxWithConstraints(Modifier.fillMaxWidth().testTag("menu-order-card-$id")) {
+            val oneLine = maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 340.dp
+            if (oneLine) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = SettingsTextInset, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                name(Modifier.weight(1f)); switch(); Spacer(Modifier.width(8.dp)); arrows()
+            } else Column(Modifier.fillMaxWidth().padding(start = SettingsTextInset, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                name(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    switch(); Spacer(Modifier.weight(1f)); arrows()
+                }
             }
         }
     } }

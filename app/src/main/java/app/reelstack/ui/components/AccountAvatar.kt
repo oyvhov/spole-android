@@ -72,10 +72,10 @@ fun AccountAvatar(account: ServiceAccount?, connection: ServiceConnection?, modi
  * and stays out of sight while the picture is on its way, so the two never show side by side.
  */
 @Composable
-fun Modifier.profileFlightTarget(): Modifier {
+fun Modifier.profileFlightTarget(inMenu: Boolean = false): Modifier {
     val motion = app.reelstack.ui.LocalProfileSwitchMotion.current ?: return this
     return this
-        .onGloballyPositioned { motion.reportTarget(it.boundsInRoot(), it.findRootCoordinates().size.width.toFloat()) }
+        .onGloballyPositioned { motion.reportTarget(it.boundsInRoot(), it.findRootCoordinates().size.width.toFloat(), inMenu) }
         .graphicsLayer { alpha = if (motion.flight != null) 0f else 1f }
 }
 
@@ -90,7 +90,7 @@ fun AccountAvatarButton(
     modifier: Modifier = Modifier,
     onArtwork: Boolean = false,
 ) {
-    if (app.reelstack.ui.LocalTopBarCarriesAccount.current) return
+    if (app.reelstack.ui.LocalMenuCarriesAccount.current) return
     val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     IconButton(
         onClick = onClick,

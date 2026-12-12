@@ -50,7 +50,7 @@ internal fun SettingsServiceRow(
         ServiceHealth.UNCONFIGURED -> R.string.settings_tv_connection_action
     })
     val color = when (health) {
-        ServiceHealth.OK -> Success
+        ServiceHealth.OK -> MaterialTheme.colorScheme.onSurfaceVariant
         ServiceHealth.WARNING -> Caution
         ServiceHealth.ERROR -> Warning
         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -77,7 +77,7 @@ internal fun SettingsServiceRow(
             )
             .semantics { stateDescription = status }
             .testTag(tag)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -130,16 +130,16 @@ internal fun SettingsServiceRow(
 
 @Composable
 private fun ServiceAvatar(account: String, avatarUrl: String?) {
-    Box(Modifier.size(34.dp).clip(CircleShape).background(SurfaceRaised).border(1.5.dp, Primary.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(34.dp).clip(CircleShape).background(SurfaceRaised), contentAlignment = Alignment.Center) {
         if (!avatarUrl.isNullOrBlank()) AsyncImage(model = avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Text(account.trim().firstOrNull()?.uppercase().orEmpty(), color = Primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        else Text(account.trim().firstOrNull()?.uppercase().orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun ServiceHealthBadge(health: ServiceHealth, color: Color, status: String, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        modifier = modifier.clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = if (health == ServiceHealth.WARNING || health == ServiceHealth.ERROR) .12f else 0f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

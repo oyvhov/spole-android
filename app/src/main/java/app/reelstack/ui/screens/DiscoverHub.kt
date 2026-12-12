@@ -233,7 +233,7 @@ fun DiscoverHubContent(state: DiscoverUiState, contentPadding: PaddingValues, ac
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     } else Modifier),
                 state = listState, verticalArrangement = Arrangement.spacedBy(if (tv) 22.dp else 24.dp),
-                contentPadding = PaddingValues(top = 8.dp,
+                contentPadding = PaddingValues(top = if (!tv && app.reelstack.ui.LocalMenuCarriesAccount.current) 24.dp else 8.dp,
                     bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
                 if (!seerr && state.hub.rows.isEmpty()) item(key = "not-connected") {
                     app.reelstack.ui.components.QuietEmptyState(stringResource(R.string.search_not_connected),
@@ -328,9 +328,12 @@ private fun Modifier.keepsRemoteAtRowEnd(tv: Boolean): Modifier = if (!tv) this 
 
 @Composable
 private fun Section(title: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // On a television the focused poster lifts towards its heading, so the two keep a little more air.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (app.reelstack.ui.components.isTelevision()) 14.dp else 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = ReelLayout.Gutter), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = TextColor, modifier = Modifier.weight(1f))
+            // The same quiet shelf heading as Home's and the library's on a television.
+            Text(title, style = if (app.reelstack.ui.components.isTelevision()) MaterialTheme.typography.titleMedium
+                else MaterialTheme.typography.titleLarge, color = TextColor, modifier = Modifier.weight(1f))
             trailing()
         }
         content()
@@ -491,15 +494,21 @@ private fun GenreCard(genre: DiscoverGenre, modifier: Modifier = Modifier, onCli
     }
 }
 
+/**
+ * The focused title's picture against the top right corner, as on Home: gone where the words begin, whole where
+ * there are none. Spread over the full width, the lettering in a picture could be read through the page's own.
+ */
 @Composable
 internal fun FocusBackdrop(url: String) {
-    Box(Modifier.fillMaxWidth().fillMaxHeight(.62f).testTag("discover-focus-backdrop")) {
+    Box(Modifier.fillMaxWidth().fillMaxHeight(.62f)) { Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(.8f).fillMaxHeight()
+        .testTag("discover-focus-backdrop")) {
         MediaArtwork(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
             source = ServiceKind.SEERR)
         val ground = MaterialTheme.colorScheme.background
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to ground, .45f to ground.copy(alpha = .6f), .8f to Color.Transparent)))
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to ground, .18f to ground.copy(alpha = .9f),
+            .42f to ground.copy(alpha = .62f), .74f to Color.Transparent)))
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(.4f to Color.Transparent, 1f to ground)))
-    }
+    } }
 }
 
 /**

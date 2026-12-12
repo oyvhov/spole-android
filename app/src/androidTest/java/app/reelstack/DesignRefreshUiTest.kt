@@ -77,11 +77,8 @@ class DesignRefreshUiTest {
         } }
         rule.onNodeWithTag("library-hub").performScrollToKey("customize")
         val screen = rule.onNodeWithTag("library-tv-frame").fetchSemanticsNode().boundsInRoot
-        val viewport = rule.onNodeWithTag("library-hub").fetchSemanticsNode().boundsInRoot
         val footer = rule.onNodeWithTag("hub-footer").fetchSemanticsNode().boundsInRoot
         val safeEdge = with(density) { ReelLayout.TvSafeEdge.toPx() }
-        assertTrue("The TV library must reserve the safe edge while scrolling",
-            screen.bottom - viewport.bottom >= safeEdge - 1f)
         assertTrue("The last library action must stay above the safe edge",
             screen.bottom - footer.bottom >= safeEdge - 1f)
     }

@@ -47,6 +47,17 @@ Stova kan opne ein Jellyfin- eller Emby-tittel direkte i Spole, anten som detalj
 
 Integrasjonen brukar app-til-app-lenkjer med `spole://open`, retta mot `app.reelstack` (med `app.reelstack.debug` som utviklarreserve). Sjå [format, døme og kontoreglar](LAUNCHER_LINK.md). Funksjonen er førebels ikkje publisert, og instrumentering og manuell TV-kontroll står att; sjå [verifiseringa](VERIFICATION_LAUNCHER_LINK.md).
 
+## Advent calendars
+
+A series with one season of 22 to 31 regular episodes becomes an advent calendar in Spole. Find it with the calendar button on the series page, in the **Today's doors** row on Home (24 November to 24 December) or from Stova.
+
+- Each calendar has its own picture and its own doors. Door n is episode n.
+- Today's door is marked **Today**. During advent, doors after today's are locked; hold OK to open one anyway. Child profiles cannot.
+- Opening a door swings it open and starts the episode. When you leave the player, you return to the same door. Doors you watch update when you come back.
+- Next-episode autoplay in a calendar stops at today's door during advent, so it never opens a locked door.
+- During advent the calendars' episodes are not listed in Continue watching and Next up. Long-press a card in Today's doors to remove its episodes from Continue watching or to hide the calendar from Home.
+- Kids mode has the same row and the same calendars.
+
 ## Current features
 
 - **Separate Jellyfin and Emby libraries:** each service keeps its own library, Continue Watching rows and playback state.

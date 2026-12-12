@@ -194,7 +194,7 @@ internal fun StableSheetDialog(
             val policy = WindowLayoutPolicy(maxWidth.value, maxHeight.value)
             if (!fullScreen) Box(Modifier.fillMaxSize()
                 .graphicsLayer { alpha = progress.value }
-                .background(Color(0xB8040308))
+                .background(Color(0xB8040504))
                 .semantics { contentDescription = dismissLabel }
                 // Outside-tap dismissal is not a visible remote-control destination.
                 .focusProperties { canFocus = false }

@@ -43,11 +43,11 @@ class HomeLayoutTest {
     }
 
     @Test fun movingSkipsRowsTheEditorDoesNotList() {
-        val shown = HomeLayout.DEFAULT.order.filter { it.source != ServiceKind.EMBY }
+        val shown = HomeLayout.DEFAULT.order.filter { it.source != ServiceKind.EMBY && it.kind != HomeRowKind.JULEKALENDER }
         val moved = HomeLayout.DEFAULT.moved(HomeRowKey(HomeRowKind.NOW_PLAYING), -1, shown)
 
-        // Jellyfin's row was the neighbour in the list; Emby's row, not listed, keeps its slot.
-        assertEquals(listOf(HomeRowKey(HomeRowKind.NOW_PLAYING), embyContinue, jellyfinContinue), moved.order.take(3))
+        // Jellyfin's row was the neighbour in the list; Emby's and the calendar's rows, not listed, keep their slots.
+        assertEquals(listOf(HomeRowKey(HomeRowKind.NOW_PLAYING), embyContinue, HomeRowKey(HomeRowKind.JULEKALENDER), jellyfinContinue), moved.order.take(4))
         assertEquals(HomeLayout.DEFAULT, HomeLayout.DEFAULT.moved(jellyfinContinue, -1, shown))
     }
 

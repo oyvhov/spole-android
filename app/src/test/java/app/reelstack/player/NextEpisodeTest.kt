@@ -155,4 +155,46 @@ class NextEpisodeTest {
         assertEquals(true, url.contains("Shows/series-1/Episodes"))
         assertEquals(true, url.contains("adjacentTo=e2"))
     }
+
+    @Test fun nextEpisodeOfACalendarStopsAtTodaysDoor() {
+        val limit = CalendarLimit("series", 1, 7)
+        fun next(number: Int, series: String = "series", season: Int = 1) =
+            PlayableItem("e$number", "Luke $number", "Episode", season = season, episode = number, seriesId = series)
+        org.junit.Assert.assertTrue(next(7).withinCalendarLimit(limit))
+        org.junit.Assert.assertFalse(next(8).withinCalendarLimit(limit))
+        // Another series or season is not the calendar, and no limit changes nothing.
+        org.junit.Assert.assertTrue(next(8, series = "other").withinCalendarLimit(limit))
+        org.junit.Assert.assertTrue(next(8, season = 2).withinCalendarLimit(limit))
+        org.junit.Assert.assertTrue(next(24).withinCalendarLimit(null))
+    }
+
+    @Test fun aLockedNextDoorAndTheLastDoorEachGetTheirOwnStop() {
+        val limit = CalendarLimit("series", 1, 7, themeKey = "blafjell")
+        fun door(number: Int, series: String = "series") =
+            PlayableItem("e$number", "Luke $number", "Episode", season = 1, episode = number, seriesId = series)
+        assertEquals(CalendarStop(8, 1, "blafjell"), calendarStop(limit, door(7), door(8)))
+        // A door further on, past a missing one, says how many days it is away.
+        assertEquals(CalendarStop(10, 3, "blafjell"), calendarStop(limit, door(7), door(10)))
+        // Catching up: the next door is open, so autoplay goes on and there is no stop.
+        assertEquals(null, calendarStop(limit, door(3), door(4)))
+        // Nothing after a calendar door is its end; after another series it is not.
+        assertEquals(CalendarStop(null, 0, "blafjell"), calendarStop(limit, door(24), null))
+        assertEquals(null, calendarStop(limit, door(3, series = "other"), null))
+        assertEquals(null, calendarStop(null, door(7), door(8)))
+    }
+
+    @Test fun aLockedDoorStopsByItsIdWhenTheServerNumbersItDifferently() {
+        // Snøfall season 2 on Emby: the calendar is season 2, but its files call themselves season 1.
+        val limit = CalendarLimit("1651", 2, 5, themeKey = "sno", lockedDoors = mapOf("1364186" to 6, "1364187" to 7))
+        val door5 = PlayableItem("1364185", "Snøfall", "Episode", season = 1, episode = 5, seriesId = "1651")
+        val door6 = PlayableItem("1364186", "Snøfall", "Episode", season = 1, episode = 6, seriesId = "1651")
+        org.junit.Assert.assertFalse(door6.withinCalendarLimit(limit))
+        assertEquals(CalendarStop(6, 1, "sno"), calendarStop(limit, door5, door6))
+        // Without a number at all, the id still names the door.
+        val unnumbered = door6.copy(season = null, episode = null)
+        org.junit.Assert.assertFalse(unnumbered.withinCalendarLimit(limit))
+        assertEquals(CalendarStop(6, 1, "sno"), calendarStop(limit, door5, unnumbered))
+        // An open door is not in the list and plays on.
+        org.junit.Assert.assertTrue(door5.withinCalendarLimit(limit))
+    }
 }

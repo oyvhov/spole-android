@@ -60,8 +60,9 @@ class ProfileSwitchMotion(
      * Only a circle that really sits at the top right. A tab's page reports its circle while it
      * fades in and out too, and nothing should fly into a page that is on its way out.
      */
-    fun reportTarget(bounds: Rect, rootWidthPx: Float) {
-        if (bounds.width <= 0f || bounds.right < rootWidthPx - TargetMarginPx) return
+    fun reportTarget(bounds: Rect, rootWidthPx: Float, inMenu: Boolean = false) {
+        // The side menu's circle never fades with a page, so it counts wherever the menu puts it.
+        if (bounds.width <= 0f || !inMenu && bounds.right < rootWidthPx - TargetMarginPx) return
         target = bounds
     }
 

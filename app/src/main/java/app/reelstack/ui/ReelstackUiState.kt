@@ -30,6 +30,8 @@ sealed interface AppSheet {
     data class SessionDetails(val sessionKey: String) : AppSheet
     data class TitleDetails(val key: String) : AppSheet
     data class Person(val id: Int) : AppSheet
+    /** An advent calendar; [key] is its JulekalenderKey id. */
+    data class Julekalender(val key: String) : AppSheet
     data object RequestComposer : AppSheet
     data object UpcomingCalendar : AppSheet
     data class ConnectionEditor(val kind: ServiceKind) : AppSheet
@@ -203,6 +205,12 @@ data class ReelstackUiState(
     /** A few titles per shelf for its tile in the library, keyed by shelf id. */
     val smartShelfPeeks: Map<String, List<app.reelstack.data.network.RemoteLibraryItem>> = emptyMap(),
     val smartShelfEditor: app.reelstack.data.model.SmartShelfEditor? = null,
+    /** The advent calendars found on the accounts, and whether a load is running or failed. */
+    val julekalendrar: List<app.reelstack.data.julekalender.Julekalender> = emptyList(),
+    /** Calendar ids the active profile has hidden from "Dagens luker". */
+    val julekalenderHidden: Set<String> = emptySet(),
+    val julekalenderLoading: Boolean = false,
+    val julekalenderError: String? = null,
     /** The titles of each smart shelf's row on Home, keyed by [app.reelstack.data.model.HomeRowKey.id]. */
     val homeShelfMedia: Map<String, List<LibraryMedia>> = emptyMap(),
     /** The open series' seasons and the episodes of the season being looked at. */

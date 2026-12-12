@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -64,6 +65,21 @@ internal class ReelstackFeatures(
         openLibraryDetails = { details.openLibraryDetails(it) },
     )
 
+    val julekalender: JulekalenderCoordinator = JulekalenderCoordinator(
+        _uiState = state, operationScope = featureScope(),
+        mediaSyncRepository = container.mediaSyncRepository,
+        today = { julekalenderToday(if (juleTestDateAllowed) container.preferencesRepository.debugJuleDate else null, juleTestDateAllowed, java.time.ZoneId.systemDefault(), JuleDatePreview.date, container.connectionRepository.isKidMode) },
+        zone = { java.time.ZoneId.systemDefault() },
+        readHidden = { container.preferencesRepository.hiddenJulekalendrar(it) },
+        writeHidden = { profile, keys -> container.preferencesRepository.setHiddenJulekalendrar(profile, keys) },
+        forgetPlayback = { connection, id -> container.localPlaybackStore.forget(connection, id) },
+        failureMessage = { container.appContext.getString(app.reelstack.R.string.library_action_failed) },
+        dismissNextUp = { connection, id -> container.localPlaybackStore.dismissNextUp(connection, id) },
+        removedMessage = { removed -> container.appContext.getString(
+            if (removed) app.reelstack.R.string.julekalender_removed_continue else app.reelstack.R.string.julekalender_nothing_in_continue) },
+        awaitHomeSettled = { snapshot.first { !it.isRefreshing } },
+    )
+
     val shelves: SmartShelfCoordinator = SmartShelfCoordinator(
         _uiState = state, operationScope = featureScope(),
         appContext = container.appContext,
@@ -89,6 +105,7 @@ internal class ReelstackFeatures(
         localPlaybackStore = container.localPlaybackStore,
         mediaSyncRepository = container.mediaSyncRepository,
         invalidateLibraryPages = { library.invalidatePages(it) },
+        refreshWatchedSeries = details::refreshWatchedSeries,
     )
 
     val requests: RequestsCoordinator = RequestsCoordinator(

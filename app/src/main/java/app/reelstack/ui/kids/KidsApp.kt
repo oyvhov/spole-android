@@ -119,6 +119,12 @@ fun KidsApp(viewModel: ReelstackViewModel) {
     // what they contain and filters nothing of its own. Until that listing arrives, the rows the
     // home sync already fetched stand in, so the screen is never empty on a cold start.
     LaunchedEffect(state.activeProfileId, state.connections.size) { viewModel.loadKidsLibrary() }
+    // The calendars are cached per account set and day, so this is a no-op when they are fresh.
+    val julekalenderDate = viewModel.julekalenderDate()
+        .takeIf { app.reelstack.data.julekalender.Advent.rowVisible(it) }
+    LaunchedEffect(state.activeProfileId, state.connections.size, julekalenderDate != null) {
+        if (julekalenderDate != null) viewModel.loadJulekalendrar()
+    }
 
     val yourShows = remember(state.kidsLibrary, state.favourites, state.recentSeries, state.recentMovies, keepWatching) {
         val source = state.kidsLibrary.ifEmpty { state.recentSeries + state.favourites + state.recentMovies }
@@ -323,6 +329,9 @@ fun KidsApp(viewModel: ReelstackViewModel) {
                         loading = state.kidsLibraryLoading,
                         error = state.kidsLibraryError,
                         onRetry = viewModel::loadKidsLibrary,
+                        julekalendrar = state.julekalendrar.filter { it.key.id !in state.julekalenderHidden },
+                        julekalenderDate = julekalenderDate,
+                        onJulekalender = viewModel::openJulekalender,
                     )
                 }
                 }
@@ -613,6 +622,15 @@ private fun KidsSheets(sheet: AppSheet?, viewModel: ReelstackViewModel) {
                     viewModel.closeSheet()
                     if (media != null) viewModel.openKidsSeries(media)
                 }, onClose = close)
+        }
+        return
+    }
+
+    // The same calendar page as the adult app, always in kids mode: no early opening, no hide or clear buttons.
+    if (sheet is AppSheet.Julekalender) {
+        StableSheetDialog(dismissEnabled = true, onDismiss = viewModel::closeSheet, fullScreen = true) { _, _, close ->
+            app.reelstack.ui.julekalender.JulekalenderSheetContent(
+                state.copy(isKidMode = true), sheet.key, viewModel.julekalenderDate(), viewModel::loadJulekalendrar, close)
         }
         return
     }

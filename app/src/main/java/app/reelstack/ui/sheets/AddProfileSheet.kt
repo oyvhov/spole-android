@@ -172,7 +172,7 @@ private fun SheetHeader(title: String, onDismiss: () -> Unit) {
     ) {
         Text(
             text = title,
-            color = Primary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 22.sp,
             lineHeight = 28.sp,
             modifier = Modifier.weight(1f),
@@ -192,7 +192,7 @@ private fun LoadingPanel() {
         modifier = Modifier.fillMaxWidth().height(180.dp),
         contentAlignment = Alignment.Center,
     ) {
-        app.reelstack.ui.components.SeasonalSpinner(Modifier.size(36.dp), color = Primary)
+        app.reelstack.ui.components.SeasonalSpinner(Modifier.size(36.dp), color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -287,7 +287,7 @@ private fun AccountTile(
 
         Text(
             text = user.name,
-            color = Primary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             lineHeight = 21.sp,
             textAlign = TextAlign.Center,
@@ -328,7 +328,7 @@ private fun ManualTile(onClick: () -> Unit) {
                 .border(1.dp, ControlOutline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(SpoleIcons.Add, contentDescription = null, tint = Primary, modifier = Modifier.size(28.dp))
+            Icon(SpoleIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
         }
 
         Spacer(Modifier.height(10.dp))
@@ -383,7 +383,7 @@ private fun PasswordPanel(
 
         Text(
             text = user.name,
-            color = Primary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 19.sp,
             lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
@@ -545,8 +545,8 @@ private fun ServerChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else SurfaceRaised)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) Primary else ControlOutline, shape)
+            .background(if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = .14f) else SurfaceRaised)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else ControlOutline, shape)
             .focusOutline(interaction, shape)
             .selectable(
                 selected = selected,
@@ -559,7 +559,7 @@ private fun ServerChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .testTag("add-profile-server-$label"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (selected) Primary else Muted, fontSize = 15.sp, lineHeight = 20.sp)
+        Text(label, color = if (selected) MaterialTheme.colorScheme.onSurface else Muted, fontSize = 15.sp, lineHeight = 20.sp)
     }
 }
 
@@ -613,7 +613,7 @@ private fun InitialGlyph(name: String, size: androidx.compose.ui.unit.TextUnit) 
     if (initial != null) {
         Text(
             text = initial,
-            color = Primary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = size,
             lineHeight = size,
             modifier = Modifier.clearAndSetSemantics { },
@@ -638,8 +638,8 @@ private fun profileFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedContainerColor = SurfaceRaised,
     disabledContainerColor = SurfaceRaised,
     cursorColor = Primary,
-    focusedTextColor = Primary,
-    unfocusedTextColor = Primary,
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
     focusedLabelColor = Muted,
     unfocusedLabelColor = Muted,
 )

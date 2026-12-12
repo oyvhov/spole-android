@@ -99,7 +99,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_title_asc)) },
                     selected = filters.sort == LibrarySort.TITLE && !filters.descending,
                     leadingIcon = if (filters.sort == LibrarySort.TITLE && !filters.descending) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-TITLE"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.TITLE, descending = false)); sortOpen = false },
@@ -108,7 +108,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_title_desc)) },
                     selected = filters.sort == LibrarySort.TITLE && filters.descending,
                     leadingIcon = if (filters.sort == LibrarySort.TITLE && filters.descending) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     onClick = { onApply(filters.copy(sort = LibrarySort.TITLE, descending = true)); sortOpen = false },
                 )
@@ -116,7 +116,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_added_desc)) },
                     selected = filters.sort == LibrarySort.ADDED,
                     leadingIcon = if (filters.sort == LibrarySort.ADDED) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-ADDED"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.ADDED, descending = true)); sortOpen = false },
@@ -125,7 +125,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_year_desc)) },
                     selected = filters.sort == LibrarySort.YEAR,
                     leadingIcon = if (filters.sort == LibrarySort.YEAR) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-YEAR"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.YEAR, descending = true)); sortOpen = false },
@@ -134,7 +134,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_rating_desc)) },
                     selected = filters.sort == LibrarySort.RATING,
                     leadingIcon = if (filters.sort == LibrarySort.RATING) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-RATING"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.RATING, descending = true)); sortOpen = false },
@@ -143,7 +143,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_runtime_desc)) },
                     selected = filters.sort == LibrarySort.RUNTIME,
                     leadingIcon = if (filters.sort == LibrarySort.RUNTIME) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-RUNTIME"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.RUNTIME, descending = true)); sortOpen = false },
@@ -152,7 +152,7 @@ internal fun LibraryFilterBar(
                     text = { Text(stringResource(R.string.library_sort_played_desc)) },
                     selected = filters.sort == LibrarySort.PLAYED,
                     leadingIcon = if (filters.sort == LibrarySort.PLAYED) {
-                        { Icon(SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(18.dp)) }
+                        { Icon(SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
                     } else null,
                     modifier = Modifier.testTag("library-sort-PLAYED"),
                     onClick = { onApply(filters.copy(sort = LibrarySort.PLAYED, descending = true)); sortOpen = false },
@@ -170,11 +170,11 @@ internal fun LibraryFilterBar(
                     SpoleIcons.Tune,
                     null,
                     modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                    tint = if (filters.activeCount > 0) Primary else LocalContentColor.current,
+                    tint = if (filters.activeCount > 0) MaterialTheme.colorScheme.onSurface else LocalContentColor.current,
                 )
                 Text(
                     stringResource(R.string.menu_filters_short) + if (filters.activeCount > 0) " (${filters.activeCount})" else "",
-                    color = if (filters.activeCount > 0) Primary else Color.Unspecified,
+                    color = if (filters.activeCount > 0) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
                 )
                 Icon(SpoleIcons.ChevronDown, null, modifier = Modifier.size(16.dp).padding(start = 4.dp))
             }
@@ -263,11 +263,11 @@ internal fun LibraryFilterBar(
                 SpoleIcons.Search,
                 null,
                 modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                tint = if (filters.search.isNotBlank()) Primary else LocalContentColor.current,
+                tint = if (filters.search.isNotBlank()) MaterialTheme.colorScheme.onSurface else LocalContentColor.current,
             )
             Text(
                 stringResource(R.string.search_open),
-                color = if (filters.search.isNotBlank()) Primary else Color.Unspecified,
+                color = if (filters.search.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
             )
         }
 

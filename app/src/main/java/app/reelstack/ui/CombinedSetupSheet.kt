@@ -137,7 +137,7 @@ internal fun CombinedSetupSheet(draft: ConnectionDraft, onJellyfin: (String) -> 
                     Text(stringResource(R.string.setup_also_seerr))
                     Text(stringResource(R.string.setup_also_seerr_why), style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(draft.alsoConnect, onCheckedChange = null)
+                app.reelstack.ui.components.SpoleSwitch(draft.alsoConnect)
             }
             if (draft.alsoConnect && editingAddresses) app.reelstack.ui.components.RemoteTextField(draft.companionUrl, onSeerr,
                 television, ImeAction.Go, Modifier.fillMaxWidth().testTag("setup-seerr-url"),

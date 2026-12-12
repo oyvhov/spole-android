@@ -41,10 +41,10 @@ fun AppNavigationChip(text: String, tag: String, modifier: Modifier = Modifier, 
         onClick = onClick,
         interactionSource = interaction,
         label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingIcon = { Icon(SpoleIcons.ChevronRight, null, Modifier.size(18.dp), tint = Primary) },
+        trailingIcon = { Icon(SpoleIcons.ChevronRight, null, Modifier.size(18.dp), tint = Muted) },
         shape = shape,
         border = null,
-        colors = AssistChipDefaults.assistChipColors(containerColor = SurfaceRaised, labelColor = Primary),
+        colors = AssistChipDefaults.assistChipColors(containerColor = SurfaceRaised, labelColor = MaterialTheme.colorScheme.onSurface),
         modifier = modifier.heightIn(min = 48.dp).testTag(tag).focusOutline(interaction, shape, glow = false),
     )
     }
@@ -68,7 +68,7 @@ fun <T> AppFilterRow(
                 selected = option == selected, onClick = { onSelect(option) },
                 label = { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) }, shape = RoundedCornerShape(ReelLayout.ControlCorner), border = null,
                 colors = FilterChipDefaults.filterChipColors(containerColor = SurfaceRaised, labelColor = Muted,
-                    selectedContainerColor = Primary, selectedLabelColor = Ink),
+                    selectedContainerColor = MaterialTheme.colorScheme.onSurface, selectedLabelColor = Ink),
                 modifier = Modifier.heightIn(min = 48.dp)
                     .then(optionTag?.let { Modifier.testTag(it(option)) } ?: Modifier)
                     .focusOutline(interaction, RoundedCornerShape(ReelLayout.ControlCorner), glow = false),

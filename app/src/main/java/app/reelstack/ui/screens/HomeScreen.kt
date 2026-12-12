@@ -107,6 +107,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import app.reelstack.R
+import androidx.compose.ui.draw.drawBehind
+import app.reelstack.ui.components.canvasPreview
+import androidx.compose.ui.focus.focusRequester
 import app.reelstack.data.model.IncomingMedia
 import app.reelstack.data.model.IncomingState
 import app.reelstack.data.model.HomeRowKey
@@ -166,6 +169,12 @@ fun HomeScreen(
     onUpcomingClick: (String) -> Unit,
     onCalendarClick: () -> Unit = {},
     onRefresh: () -> Unit,
+    /** Opens the advent calendar with this [app.reelstack.data.julekalender.JulekalenderKey] id. */
+    onJulekalenderClick: (String) -> Unit = {},
+    /** Asked once the calendar row is in season, so the calendars are read only when they can be shown. */
+    onJulekalenderVisible: () -> Unit = {},
+    onJulekalenderRemoveFromContinue: (String) -> Unit = {},
+    onJulekalenderHide: (String) -> Unit = {},
     onAccountClick: () -> Unit = {},
     onDiscoverClick: (String) -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -187,6 +196,10 @@ fun HomeScreen(
     onLibraryClick = onLibraryClick,
     onUpcomingClick = onUpcomingClick,
     onCalendarClick = onCalendarClick,
+    onJulekalenderClick = onJulekalenderClick,
+    onJulekalenderVisible = onJulekalenderVisible,
+    onJulekalenderRemoveFromContinue = onJulekalenderRemoveFromContinue,
+    onJulekalenderHide = onJulekalenderHide,
     onRefresh = onRefresh,
     onAccountClick = onAccountClick,
     onDiscoverClick = onDiscoverClick,
@@ -213,6 +226,12 @@ fun HomeScreen(
     onUpcomingClick: (String) -> Unit,
     onCalendarClick: () -> Unit = {},
     onRefresh: () -> Unit,
+    /** Opens the advent calendar with this [app.reelstack.data.julekalender.JulekalenderKey] id. */
+    onJulekalenderClick: (String) -> Unit = {},
+    /** Asked once the calendar row is in season, so the calendars are read only when they can be shown. */
+    onJulekalenderVisible: () -> Unit = {},
+    onJulekalenderRemoveFromContinue: (String) -> Unit = {},
+    onJulekalenderHide: (String) -> Unit = {},
     onAccountClick: () -> Unit = {},
     onDiscoverClick: (String) -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -228,6 +247,8 @@ fun HomeScreen(
     backToTop: Boolean = true,
 ) {
     var showTopRefreshIndicatorByUser by rememberSaveable { mutableStateOf(false) }
+    // «Dagens luker» shows every calendar once its last card has been chosen.
+    var showAllCalendars by rememberSaveable { mutableStateOf(false) }
     val triggerRefresh = {
         if (!state.isRefreshing) {
             showTopRefreshIndicatorByUser = true
@@ -257,6 +278,8 @@ fun HomeScreen(
     // Recommendations, releases and the calendar arrive with the whole refresh. Until the first
     // one (or the cache) they wait in a skeleton; after that a refresh updates them in place.
     val feedFirstLoad = state.isRefreshing && state.lastUpdatedEpochMillis == null
+    val julekalenderDate = state.julekalenderDate?.takeIf { app.reelstack.data.julekalender.Advent.rowVisible(it) && layout.isVisible(app.reelstack.data.model.HomeLayout.JULEKALENDER_KEY) }
+    androidx.compose.runtime.LaunchedEffect(julekalenderDate != null) { if (julekalenderDate != null) onJulekalenderVisible() }
     HomeRefreshFrame(
         isRefreshing = showTopRefreshIndicator,
         onRefresh = triggerRefresh,
@@ -268,10 +291,16 @@ fun HomeScreen(
         fun combine(source: ServiceKind) = personalization.combineContinueWatching &&
             layout.isVisible(HomeRowKey(HomeRowKind.CONTINUE_WATCHING, source)) &&
             layout.isVisible(HomeRowKey(HomeRowKind.NEXT_UP, source))
-        val combinedNextUp = state.nextUp.filter { combine(it.source) }
-        val continueRows = app.reelstack.data.model.watchingBySource(state.resume, combinedNextUp)
-        val nextRows = app.reelstack.data.model.watchingBySource(state.nextUp)
-        val continueItems = if (combinedNextUp.isNotEmpty()) app.reelstack.data.model.combinedWatching(state.resume, combinedNextUp) else state.resume
+        // In the days the calendar has its own row, its episodes are not also in Continue watching and Next up.
+        // A calendar hidden from Dagens luker, or one the row leaves out (it shows at most four), has no card,
+        // so its episodes stay where they were.
+        val visibleCalendars = app.reelstack.ui.julekalender.dagensLukeSelection(state.julekalendrar, state.julekalenderHidden)
+        val resumeShown = app.reelstack.data.julekalender.withoutCalendarEpisodes(state.resume, visibleCalendars, julekalenderDate)
+        val nextUpShown = app.reelstack.data.julekalender.withoutCalendarEpisodes(state.nextUp, visibleCalendars, julekalenderDate)
+        val combinedNextUp = nextUpShown.filter { combine(it.source) }
+        val continueRows = app.reelstack.data.model.watchingBySource(resumeShown, combinedNextUp)
+        val nextRows = app.reelstack.data.model.watchingBySource(nextUpShown)
+        val continueItems = if (combinedNextUp.isNotEmpty()) app.reelstack.data.model.combinedWatching(resumeShown, combinedNextUp) else resumeShown
         val watchingSources = (configuredMediaSources + continueRows.keys + nextRows.keys).distinct()
         val tablet = LocalTabletCanvas.current
         val edge = app.reelstack.ui.theme.LocalMediaEdgeToEdge.current
@@ -307,8 +336,15 @@ fun HomeScreen(
         // bottom of the screen, as Home does in Stova. The shelf is measured rather than guessed,
         // so text size and card size keep it on screen; the last measurement holds once it scrolls away.
         val density = LocalDensity.current
+        // «Lerret» (TvHomeStyle.CANVAS): no featured title of its own. The picture behind the page and the words
+        // above the rows tell about the card the remote stands on, and every row comes up to the same line under
+        // them. Large text keeps the featured title, whose words are measured to fit.
+        val canvas = television && tablet && featured != null && density.fontScale < 1.3f &&
+            personalization.tvHomeStyle == app.reelstack.data.model.TvHomeStyle.CANVAS
+        var focusedPreview by remember { mutableStateOf<app.reelstack.ui.components.CanvasPreview?>(null) }
+        val canvasSink = remember { { preview: app.reelstack.ui.components.CanvasPreview -> focusedPreview = preview } }
         var tvHeroHeight by remember { mutableStateOf<Dp?>(null) }
-        if (television && tablet && featured != null) androidx.compose.runtime.LaunchedEffect(feedState, density) {
+        if (television && tablet && featured != null && !canvas) androidx.compose.runtime.LaunchedEffect(feedState, density) {
             androidx.compose.runtime.snapshotFlow {
                 val info = feedState.layoutInfo
                 val shelf = info.visibleItemsInfo.firstOrNull { it.index == 1 }
@@ -324,8 +360,10 @@ fun HomeScreen(
         val tvPaged = fadedEdge
         val motion = app.reelstack.ui.theme.LocalMotionEnabled.current
         val heroFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        val linePx = with(density) { TV_ROW_TITLE_LINE.toPx() }
-        val topBandPx = with(density) { (TV_ROW_TITLE_LINE - 6.dp).toPx() }
+        val rowLine = if (canvas) CANVAS_ROW_LINE else TV_ROW_TITLE_LINE
+        val topBand = if (canvas) CANVAS_ROW_LINE - 4.dp else TV_ROW_TITLE_LINE - 6.dp
+        val linePx = with(density) { rowLine.toPx() }
+        val topBandPx = with(density) { topBand.toPx() }
         val feedAtRest by remember { androidx.compose.runtime.derivedStateOf {
             feedState.firstVisibleItemIndex == 0 && feedState.firstVisibleItemScrollOffset == 0
         } }
@@ -372,20 +410,28 @@ fun HomeScreen(
                 else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current) {
         // The television's menu lies on the top of this page and leaves with it, so nothing ever scrolls behind it.
         if (topInset > 0.dp) app.reelstack.ui.LendTopMenuLift(feedState)
+        Box(Modifier.fillMaxSize()) {
+        if (canvas) app.reelstack.ui.components.CanvasHero(focusedPreview
+            ?: featured?.canvasPreview(stringResource(R.string.canvas_open), cardActions != null))
+        androidx.compose.runtime.CompositionLocalProvider(
+            app.reelstack.ui.components.LocalCanvasPreview provides canvasSink.takeIf { canvas }) {
         LazyColumn(
             state = feedState,
             contentPadding = PaddingValues(
                 start = ReelLayout.Gutter,
-                top = (if (television && featured != null) 0.dp else if (!tablet && featured != null) 0.dp else ReelLayout.PageTop) +
+                top = (if (featured != null) 0.dp else ReelLayout.PageTop) +
                     (if (featured == null) topInset else 0.dp),
                 end = if (edge) 0.dp else ReelLayout.Gutter,
                 // The faded edge hides the screen's last TV_SHELF_BOTTOM and the 8 dp over it; the page's end
                 // stops above them, so the last button on Home is whole when the remote reaches it.
+                // Under the canvas the rows have half the screen, and the last one still has to reach their line.
                 bottom = contentPadding.calculateBottomPadding() + 22.dp +
-                    (if (television && tablet && featured != null) TV_SHELF_BOTTOM + 8.dp else 0.dp),
+                    (if (television && tablet && featured != null) TV_SHELF_BOTTOM + 8.dp else 0.dp) +
+                    (if (canvas) 96.dp else 0.dp),
             ),
             modifier = Modifier.fillMaxSize()
-                .then(if (tvPaged) Modifier.tvHomeBottomFade(TV_SHELF_BOTTOM, TV_ROW_TITLE_LINE - 6.dp, topFade) else Modifier)
+                .then(if (canvas) Modifier.padding(top = app.reelstack.ui.components.CANVAS_ROWS_TOP) else Modifier)
+                .then(if (tvPaged) Modifier.tvHomeBottomFade(TV_SHELF_BOTTOM, topBand, topFade) else Modifier)
                 .testTag("home-feed"),
         ) {
             var entranceIndex = 0
@@ -393,8 +439,11 @@ fun HomeScreen(
                 val index = entranceIndex++
                 item(key = key) {
                     Column(Modifier.fillMaxWidth().rowEntrance(index, presentSince)
+                        // The canvas's first row is the page at rest, as the featured title is on the other Home:
+                        // Back from a lower row returns the remote here, and Back from here leaves Home.
+                        .then(if (canvas && index == 0) Modifier.focusRequester(heroFocus) else Modifier)
                         .then(if (tvPaged && key != "tablet-feature") Modifier.onFocusChanged {
-                            if (it.hasFocus) toLine(key, index, inset)
+                            if (it.hasFocus) { if (canvas && index == 0) toHero() else toLine(key, index, inset) }
                         } else Modifier)) {
                         // The faded edge is the page's alone; anything that scrolls sideways inside a row keeps the plain rule.
                         if (fadedEdge) androidx.compose.runtime.CompositionLocalProvider(
@@ -410,7 +459,8 @@ fun HomeScreen(
                 }
             }
             if (featured != null) {
-                if (tablet) {
+                if (tablet && canvas) Unit
+                else if (tablet) {
                     entranceItem(key = "tablet-feature") {
                         TabletLibraryFeature(featured, onLibraryClick,
                             Modifier.graphicsLayer {
@@ -420,7 +470,7 @@ fun HomeScreen(
                                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                                 }
                             }.padding(bottom = 4.dp, end = if (edge) ReelLayout.Gutter else 0.dp)
-                                .then(if (television) Modifier.cinematicBleed(ReelLayout.Gutter) else Modifier),
+                                .cinematicBleed(ReelLayout.Gutter),
                             account = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (showSearchIcon) app.reelstack.ui.components.HomeSearchButton(onSearchClick, onArtwork = true)
@@ -461,6 +511,7 @@ fun HomeScreen(
                             candidates = features,
                             rotationEnabled = featureVisible && state.activeSheet == null,
                             parallaxOffsetProvider = parallaxOffsetProvider,
+                            topInset = topInset,
                         )
                     }
                 }
@@ -516,6 +567,44 @@ fun HomeScreen(
                                 if (items.isEmpty() && firstLoad) LibraryRailSkeleton(stringResource(R.string.home_loading_resume), wide = true, tabletArtwork = false)
                                 else if (items.isEmpty()) EmptySectionLine(stringResource(R.string.home_resume_retry))
                                 else ResumeRail(items, onLibraryClick, cardActions, rowKey = row.id)
+                            }
+                        }
+                    }
+                }
+                if (row.kind == HomeRowKind.JULEKALENDER && julekalenderDate != null) {
+                    // The row starts with the calendars in progress; its last card shows every one of them.
+                    val picked = app.reelstack.ui.julekalender.dagensLukeSelection(state.julekalendrar, state.julekalenderHidden)
+                    val shownCount = state.julekalendrar.count { it.key.id !in state.julekalenderHidden }
+                    val moreCalendars = picked.size < shownCount
+                    val calendars = if (showAllCalendars) app.reelstack.ui.julekalender.dagensLukeAll(state.julekalendrar, state.julekalenderHidden) else picked
+                    if (calendars.isNotEmpty()) {
+                        val sectionTop = nextSectionTop()
+                        entranceItem(key = "home-julekalender", inset = sectionTop) {
+                            Column(Modifier.testTag("home-julekalender")) {
+                                SectionTitle(stringResource(R.string.julekalender_todays_doors), Modifier.padding(top = sectionTop, bottom = ReelLayout.SectionBottom))
+                                if (television) ShelfRow {
+                                    items(calendars, key = { it.key.id }) { calendar ->
+                                        val open = stringResource(R.string.canvas_open)
+                                        Box(Modifier.canvasPreview { app.reelstack.ui.components.CanvasPreview("julekalender-${calendar.key.id}",
+                                            calendar.seriesTitle, line = calendar.year?.toString().orEmpty(), artworkUrl = calendar.backdropUrl,
+                                            logoUrl = calendar.seriesLogoUrl, action = open, options = true) }) {
+                                            app.reelstack.ui.julekalender.DagensLukeCard(calendar, julekalenderDate, { onJulekalenderClick(calendar.key.id) },
+                                                onRemoveFromContinue = { onJulekalenderRemoveFromContinue(calendar.key.id) }, onHide = { onJulekalenderHide(calendar.key.id) })
+                                        }
+                                    }
+                                    if (moreCalendars) item(key = "julekalender-all") {
+                                        val all = stringResource(R.string.julekalender_todays_doors)
+                                        Box(Modifier.canvasPreview { app.reelstack.ui.components.CanvasPreview("julekalender-all", all) }) {
+                                            app.reelstack.ui.julekalender.AlleJulekalendrarCard(shownCount, showAllCalendars, { showAllCalendars = !showAllCalendars })
+                                        }
+                                    }
+                                } else Column(Modifier.padding(end = mediaEndInset()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    calendars.forEach { calendar ->
+                                        app.reelstack.ui.julekalender.DagensLukeCard(calendar, julekalenderDate, { onJulekalenderClick(calendar.key.id) },
+                                            onRemoveFromContinue = { onJulekalenderRemoveFromContinue(calendar.key.id) }, onHide = { onJulekalenderHide(calendar.key.id) })
+                                    }
+                                    if (moreCalendars) app.reelstack.ui.julekalender.AlleJulekalendrarCard(shownCount, showAllCalendars, { showAllCalendars = !showAllCalendars })
+                                }
                             }
                         }
                     }
@@ -606,8 +695,10 @@ fun HomeScreen(
                 if (row.kind == HomeRowKind.RECOMMENDATIONS) {
                     val sectionTop = nextSectionTop()
                     entranceItem(key = "recommendations", inset = sectionTop) {
-                        SectionTitle(androidx.compose.ui.res.stringResource(app.reelstack.R.string.home_recommendations), Modifier.padding(top = sectionTop, bottom = 4.dp))
-                        Text(stringResource(R.string.home_recommendations_note), color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                        SectionTitle(androidx.compose.ui.res.stringResource(app.reelstack.R.string.home_recommendations),
+                            Modifier.padding(top = sectionTop, bottom = if (canvas) ReelLayout.SectionBottom else 4.dp))
+                        // On the canvas a poster row has just the room of its posters under the words.
+                        if (!canvas) Text(stringResource(R.string.home_recommendations_note), color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
                             modifier = Modifier.padding(bottom = 12.dp))
                         if (state.recommendations.isEmpty() && feedFirstLoad) {
                             RecommendationSkeleton()
@@ -673,6 +764,8 @@ fun HomeScreen(
                     HomeFreshness(state, triggerRefresh)
                 }
             }
+        }
+        }
         }
         }
       }
@@ -908,7 +1001,17 @@ internal fun MediaSectionTitle(title: String, source: ServiceKind, modifier: Mod
 private fun RecommendationRail(items: List<DiscoverMedia>, onClick: (String) -> Unit) {
     ShelfRow {
         items(items, key = DiscoverMedia::id) { media ->
-            RecommendationCard(media) { onClick(media.id) }
+            val open = stringResource(R.string.canvas_open)
+            Box(Modifier.canvasPreview { app.reelstack.ui.components.CanvasPreview("recommendation-${media.id}", media.title,
+                line = media.metadata, overview = app.reelstack.ui.components.readableMediaText(media.overview),
+                artworkUrl = media.backdropUrl ?: media.artworkUrl, artworkRes = media.artworkRes, action = open) }) {
+                // On the canvas a card is a picture and the words stand above the rows: the poster alone, in the
+                // shape every other poster row has, instead of a taller card that carries its own text.
+                if (app.reelstack.ui.components.LocalCanvasPreview.current != null) CanvasPictureCard(media.title,
+                    listOf(media.title, media.metadata).filter(String::isNotBlank).joinToString(", "), media.artworkUrl,
+                    media.artworkRes, null, wide = false, tag = "recommendation-${media.id}") { onClick(media.id) }
+                else RecommendationCard(media) { onClick(media.id) }
+            }
         }
     }
 }
@@ -960,7 +1063,8 @@ private fun RecommendationCard(media: DiscoverMedia, onClick: () -> Unit) {
                 Icon(
                     if (media.inLibrary || media.seerrStatus == 5) app.reelstack.ui.components.SpoleIcons.DoneCircle else app.reelstack.ui.components.SpoleIcons.CloudReady,
                     contentDescription = null,
-                    tint = app.reelstack.ui.theme.Success,
+                    // The check and the cloud say which it is; green on every other poster said it again, louder.
+                    tint = ArtworkTextSecondary,
                     modifier = Modifier.drawnBackground(Color.Black.copy(alpha = .72f), CircleShape).padding(6.dp).size(18.dp),
                 )
             }
@@ -970,7 +1074,7 @@ private fun RecommendationCard(media: DiscoverMedia, onClick: () -> Unit) {
             Text(media.title, color = Color.White, fontSize = 17.sp, lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp))
-            Text(status, color = PrimarySoft, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(status, color = ArtworkTextSecondary, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 5.dp))
         }
     }
@@ -988,9 +1092,28 @@ private fun NowPlayingRail(
         val width = 360.dp * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale
         ShelfRow {
             items(sessions, key = PlaybackSession::key) { session ->
-                app.reelstack.ui.components.CompactSessionCard(session, pendingSessionKey == session.key,
+                val open = stringResource(R.string.canvas_open)
+                val preview = {
+                    app.reelstack.ui.components.CanvasPreview("session-${session.key}", session.title,
+                        line = listOf(app.reelstack.ui.components.episodeLine(session.season, session.episode, session.subtitle),
+                            session.userName, session.deviceName).filter(String::isNotBlank).joinToString(" · "),
+                        // The card's picture is a poster, and a poster drawn across the screen is two eyes and a
+                        // nose. The canvas takes the title's backdrop, or a tone when the server sent none.
+                        artworkUrl = session.backdropUrl, artworkRes = R.drawable.media_placeholder,
+                        source = session.source, action = open)
+                }
+                // On the canvas the words stand above the rows, so a session is a picture like its neighbours and
+                // says only who is watching. The taller card with its own text and pause button did not fit the
+                // row and was cut by the edge of the screen; pausing is one OK away, on the session's own sheet.
+                if (app.reelstack.ui.components.LocalCanvasPreview.current != null) Box(Modifier.canvasPreview(preview)) {
+                    CanvasPictureCard(session.title,
+                        label = listOf(session.title, session.userName, session.deviceName).filter(String::isNotBlank).joinToString(", "),
+                        url = session.backdropUrl?.let(::railSizedHero), fallbackRes = R.drawable.media_placeholder,
+                        source = session.source, wide = true, tag = "canvas-session-${session.key}",
+                        chip = session.userName.takeIf(String::isNotBlank)) { onOpen(session.key) }
+                } else app.reelstack.ui.components.CompactSessionCard(session, pendingSessionKey == session.key,
                     controlsLocked = pendingSessionKey != null, onOpen = { onOpen(session.key) },
-                    onToggle = { onPlaybackToggle(session.key) }, modifier = Modifier.width(width))
+                    onToggle = { onPlaybackToggle(session.key) }, modifier = Modifier.width(width).canvasPreview(preview))
             }
         }
         return
@@ -1069,8 +1192,8 @@ internal class RailSeeAll(val label: String, val icon: androidx.compose.ui.graph
 @Composable
 private fun railCardWidth(wide: Boolean, libraryDisplay: app.reelstack.data.model.LibraryDisplay?): androidx.compose.ui.unit.Dp {
     val tablet = LocalTabletCanvas.current
-    val base = (if (wide) { if (tablet) 292.dp else ReelLayout.EpisodeWidth } else { if (tablet) 158.dp else ReelLayout.PosterWidth }) *
-        app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale * (libraryDisplay?.size?.scale ?: 1f)
+    val base = (if (wide) { if (tablet) ReelLayout.CanvasWideWidth else ReelLayout.EpisodeWidth } else { if (tablet) ReelLayout.CanvasPosterWidth else ReelLayout.PosterWidth }) *
+        app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale * (libraryDisplay?.size?.scale ?: 1f) * canvasCardScale()
     return app.reelstack.data.model.mediaCardMinimumWidth(base.value, androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
 }
 
@@ -1090,7 +1213,9 @@ private fun RailSeeAllCard(seeAll: RailSeeAll, wide: Boolean, libraryDisplay: ap
     val focused by interactionSource.collectIsFocusedAsState()
     val scale by app.reelstack.ui.components.animateFocusScale(focused, pressed)
     val shape = RoundedCornerShape(ReelLayout.ArtworkCorner)
+    val open = stringResource(R.string.canvas_open)
     Column(Modifier.width(cardWidth).zIndex(if (focused) 10f else 0f)
+        .canvasPreview { app.reelstack.ui.components.CanvasPreview(seeAll.tag, seeAll.label, action = open) }
         .clickable(interactionSource = interactionSource, indication = app.reelstack.ui.components.mediaCardIndication(),
             role = Role.Button, onClick = seeAll.onClick)
         .testTag(seeAll.tag).cardSemantics(seeAll.label)) {
@@ -1175,6 +1300,12 @@ internal fun railArtworkUrl(
 }
 
 /**
+ * Whether a card's picture is the server's Thumb: the wide card art that Jellyfin and Emby keep apart from the
+ * backdrop because it has the title drawn into it.
+ */
+internal fun pictureCarriesItsName(url: String?): Boolean = url?.contains("/Images/Thumb", ignoreCase = true) == true
+
+/**
  * Hero art is requested at 1920 px for the full-width feature. A rail card is at most about 300 dp
  * wide, so a row of them downloaded three times the pixels it could show.
  */
@@ -1187,10 +1318,15 @@ internal fun railSizedHero(url: String): String = url.replace(HERO_IMAGE_SIZE, R
  */
 internal fun tvHeroHeightFor(room: Dp): Dp = room - 4.dp - TV_SHELF_BOTTOM
 
-internal val TV_SHELF_BOTTOM = 28.dp
+// 28 dp left a band of empty screen under «Sjå vidare», since the captions already keep a second
+// title line free; the hero was lifted a notch for nothing (the owner, 2026-11-30).
+internal val TV_SHELF_BOTTOM = 8.dp
 
 /** Where every shelf's title stands once the shelves are up on a television: under the 60 pt top safe area. */
 internal val TV_ROW_TITLE_LINE = 44.dp
+
+/** Where a row's title stands under the canvas's words: the first row's own 14 dp, so every row takes its place. */
+internal val CANVAS_ROW_LINE = 14.dp
 
 /** The television's Home moves itself to the title line; focus alone must not scroll it as well. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -1286,13 +1422,16 @@ data class MediaCardActions(
     val onPlayed: (LibraryMedia, Boolean) -> Unit,
     /** Off for shelves where a resume point is not what the card represents. */
     val canRemoveFromResume: Boolean = true,
+    /** Set on Home: whether a card is an advent calendar episode, and the write that clears every calendar from Continue watching. */
+    val isCalendarEpisode: (LibraryMedia) -> Boolean = { false },
+    val onRemoveAllCalendars: () -> Unit = {},
 )
 
 @Composable
 private fun ResumeCard(media: LibraryMedia, titleLines: Int, revealDelay: Int,
     actions: MediaCardActions? = null, wide: Boolean, showSeriesYear: Boolean = true,
     onClick: () -> Unit) {
-    val artworkHeight = ReelLayout.EpisodeHeight * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale
+    val artworkHeight = ReelLayout.EpisodeHeight * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale * canvasCardScale()
     val frameRatio = if (wide) 16f / 9f else 2f / 3f
     val cardWidth = artworkHeight * frameRatio
     val interactionSource = remember { MutableInteractionSource() }
@@ -1308,11 +1447,21 @@ private fun ResumeCard(media: LibraryMedia, titleLines: Int, revealDelay: Int,
     val resumeLabel = if (percent > 0) stringResource(R.string.home_resume_description, media.title, percent)
         else listOf(media.title, app.reelstack.ui.components.episodeLine(media.season, media.episode, media.subtitle))
             .filter(String::isNotBlank).joinToString(", ")
+    // On the canvas the words above the rows tell what the card is and what OK does, so OK can do the thing the
+    // row is for: go on watching. The title page is still one held press away, in the card's menu. Without that
+    // menu there would be no way to the title page, so OK opens it as before.
+    val canvas = app.reelstack.ui.components.LocalCanvasPreview.current != null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val playsOnOk = canvas && actions != null && media.playableNow()
+    val press = if (playsOnOk) { { app.reelstack.player.JellyfinPlayerActivity.open(context, media.remoteId.orEmpty(), source = media.source) } }
+        else onClick
+    val okLabel = stringResource(if (!playsOnOk) R.string.canvas_open else if (percent > 0) R.string.tv_resume else R.string.phase_quick_play)
     Column(Modifier.width(cardWidth).zIndex(if (focused) 10f else 0f)
         .graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 30f }
-        .tvCardPress(onClick, actions?.let { { menuOpen = true } })
+        .canvasPreview { media.canvasPreview(okLabel, options = actions != null) }
+        .tvCardPress(press, actions?.let { { menuOpen = true } })
         .combinedClickable(interactionSource = interactionSource,
-            indication = app.reelstack.ui.components.mediaCardIndication(), onClick = onClick,
+            indication = app.reelstack.ui.components.mediaCardIndication(), onClick = press,
             onClickLabel = resumeLabel, onLongClick = actions?.let { { menuOpen = true } },
             onLongClickLabel = stringResource(R.string.library_card_options, media.title))
         .testTag("resume-card-${media.id}")
@@ -1324,11 +1473,16 @@ private fun ResumeCard(media: LibraryMedia, titleLines: Int, revealDelay: Int,
             Box(Modifier.fillMaxWidth().height(artworkHeight).devTag("resume-artwork-${media.id}")
                 .focusLift { scale }
                 .clip(shape).focusOutline(interactionSource, shape, artwork = true)) {
-                app.reelstack.ui.components.RailArtwork(
-                    url = railArtworkUrl(wide, media.heroUrl, media.posterUrl, media.artworkUrl, isEpisode),
+                val picture = railArtworkUrl(wide, media.heroUrl, media.posterUrl, media.artworkUrl, isEpisode)
+                if (canvas) CanvasCardArtwork(media.title, picture, media.artworkRes, media.source, frameRatio)
+                else app.reelstack.ui.components.RailArtwork(
+                    url = picture,
                     contentDescription = null, frameRatio = frameRatio, fallbackRes = media.artworkRes,
                     source = media.source, modifier = Modifier.fillMaxSize(), fitMismatched = false)
                 // The same bar as every other card, whichever focus style is chosen.
+                // A server's Thumb is the title's own wide card, lettered already; a name set over those letters
+                // reads twice and neither reads well. A backdrop or an episode's still says nothing and keeps the name.
+                if (canvas && wide && !pictureCarriesItsName(picture)) CanvasCardTitle(media.title, raised = percent > 0)
                 if (percent > 0) app.reelstack.ui.components.WatchProgressBar(media.progress ?: 0f,
                     Modifier.align(Alignment.BottomStart).devTag("resume-progress-${media.id}"))
             }
@@ -1343,8 +1497,66 @@ private fun ResumeCard(media: LibraryMedia, titleLines: Int, revealDelay: Int,
                 subtitleModifier = Modifier.devTag("resume-subtitle-${media.id}"))
         }
         artwork()
-        Column(Modifier.padding(top = 9.dp)) { caption() }
+        // The canvas says the rest above the rows; a caption under every card would say it twice.
+        if (!canvas) Column(Modifier.padding(top = 9.dp)) { caption() }
     }
+}
+
+/**
+ * A recommendation or a release on the canvas: the picture in the frame its row's neighbours have, a wide one
+ * with its name and its day in it. The tall cards these rows use elsewhere carry their own text, and under the
+ * canvas's words they would say it twice and not fit the half of the screen the rows have.
+ */
+@Composable
+private fun CanvasPictureCard(title: String, label: String, url: String?, fallbackRes: Int, source: ServiceKind?,
+    wide: Boolean, tag: String, chip: String? = null, onClick: () -> Unit) {
+    val height = (if (wide) ReelLayout.EpisodeHeight else ReelLayout.PosterHeight) *
+        app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale * canvasCardScale()
+    val ratio = if (wide) 16f / 9f else 2f / 3f
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by app.reelstack.ui.components.animateFocusScale(focused, pressed)
+    val shape = RoundedCornerShape(ReelLayout.ArtworkCorner)
+    Box(Modifier.width(height * ratio).zIndex(if (focused) 10f else 0f)
+        .clickable(interactionSource = interaction, indication = app.reelstack.ui.components.mediaCardIndication(), onClick = onClick)
+        .testTag(tag).cardSemantics(label)) {
+        Box(Modifier.fillMaxWidth().height(height).focusLift { scale }.clip(shape).focusOutline(interaction, shape, artwork = true)) {
+            CanvasCardArtwork(title, url, fallbackRes, source, ratio)
+            // A poster has its name on it; a tone standing in for one has not.
+            if (wide || url == null && app.reelstack.ui.components.isMediaPlaceholder(fallbackRes)) CanvasCardTitle(title, raised = false)
+            if (!chip.isNullOrBlank()) Text(chip, color = TextColor, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    .drawnBackground(Color.Black.copy(alpha = .55f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+        }
+    }
+}
+
+/** The canvas's cards stand a size down from the same cards elsewhere; see [app.reelstack.ui.components.CANVAS_CARD_SCALE]. */
+@Composable
+private fun canvasCardScale(): Float =
+    if (app.reelstack.ui.components.LocalCanvasPreview.current != null) app.reelstack.ui.components.CANVAS_CARD_SCALE else 1f
+
+/** A card's picture on the canvas: the picture, or the title's own tone where the server has none. */
+@Composable
+private fun CanvasCardArtwork(title: String, url: String?, fallbackRes: Int, source: ServiceKind?, frameRatio: Float) {
+    if (url == null && app.reelstack.ui.components.isMediaPlaceholder(fallbackRes))
+        app.reelstack.ui.components.CanvasTint(title, Modifier.fillMaxSize())
+    else app.reelstack.ui.components.RailArtwork(url = url, contentDescription = null, frameRatio = frameRatio,
+        fallbackRes = fallbackRes, source = source, modifier = Modifier.fillMaxSize(), fitMismatched = false)
+}
+
+/** A wide card's name inside its own picture, on the canvas, where no caption stands under the cards. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.CanvasCardTitle(title: String, raised: Boolean) {
+    val ink = Ink
+    Box(Modifier.matchParentSize().drawBehind {
+        drawRect(Brush.verticalGradient(.42f to Color.Transparent, 1f to ink.copy(alpha = .9f)))
+    })
+    Text(title, color = TextColor, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = if (raised) 11.dp else 8.dp)
+            .clearAndSetSemantics {})
 }
 
 /**
@@ -1374,6 +1586,12 @@ private fun MediaCardMenu(media: LibraryMedia, actions: MediaCardActions, open: 
             onClick = { onDismiss(); actions.onRemoveFromResume(media) },
             modifier = Modifier.testTag("card-remove-resume"),
         )
+        if (actions.canRemoveFromResume && actions.isCalendarEpisode(media)) DropdownMenuItem(
+            text = { Text(stringResource(R.string.julekalender_remove_all_continue)) },
+            leadingIcon = { Icon(app.reelstack.ui.components.SpoleIcons.Close, null) },
+            onClick = { onDismiss(); actions.onRemoveAllCalendars() },
+            modifier = Modifier.testTag("card-remove-all-calendars"),
+        )
         DropdownMenuItem(
             text = { Text(stringResource(if (media.favourite) R.string.library_favourite_remove else R.string.library_favourite_add)) },
             leadingIcon = { Icon(app.reelstack.ui.components.SpoleIcons.Heart, null) },
@@ -1381,7 +1599,11 @@ private fun MediaCardMenu(media: LibraryMedia, actions: MediaCardActions, open: 
             modifier = Modifier.testTag("card-favourite"),
         )
         DropdownMenuItem(
-            text = { Text(stringResource(if (media.played) R.string.library_played_unmark else R.string.library_played_mark)) },
+            text = { Text(stringResource(when {
+                media.mediaType.equals("Series", true) -> if (media.played) R.string.library_series_played_unmark else R.string.library_series_played_mark
+                media.played -> R.string.library_played_unmark
+                else -> R.string.library_played_mark
+            })) },
             leadingIcon = { Icon(app.reelstack.ui.components.SpoleIcons.DoneCircle, null) },
             onClick = { onDismiss(); actions.onPlayed(media, !media.played) },
             modifier = Modifier.testTag("card-played"),
@@ -1414,6 +1636,8 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
         label = "library-card-reveal",
     )
     val scale by app.reelstack.ui.components.animateFocusScale(focused, pressed)
+    val canvas = app.reelstack.ui.components.LocalCanvasPreview.current != null
+    val okLabel = stringResource(R.string.canvas_open)
     Column(
         modifier = Modifier
             .width(cardWidth)
@@ -1422,6 +1646,7 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
                 alpha = reveal
                 translationY = (1f - reveal) * 30f
             }
+            .canvasPreview { media.canvasPreview(okLabel, options = actions != null) }
             .tvCardPress(onClick, actions?.let { { menuOpen = true } })
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -1448,6 +1673,8 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
             if (libraryDisplay != null && artType == app.reelstack.data.model.LibraryArtType.LOGO && media.logoUrl != null)
                 app.reelstack.ui.components.MediaArtwork(image, null, Modifier.fillMaxSize().padding(12.dp), source = media.source,
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit, requestSize = requestSize)
+            else if (canvas && image == null && app.reelstack.ui.components.isMediaPlaceholder(media.artworkRes))
+                app.reelstack.ui.components.CanvasTint(media.title, Modifier.fillMaxSize())
             else app.reelstack.ui.components.RailArtwork(
                 url = image,
                 contentDescription = null,
@@ -1457,6 +1684,9 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
                 modifier = Modifier.fillMaxSize(),
                 requestSize = requestSize.takeIf { libraryDisplay != null },
             )
+            // A poster has its name on it; a wide still, or a tone standing in for a picture, has not.
+            if (canvas && (frameRatio > 1.2f && !pictureCarriesItsName(image) || image == null && app.reelstack.ui.components.isMediaPlaceholder(media.artworkRes)))
+                CanvasCardTitle(media.title, raised = false)
             if (actions != null) MediaCardMenu(media, actions, menuOpen, onDetails = onClick) { menuOpen = false }
             libraryDisplay?.let { display ->
                 app.reelstack.ui.components.LibraryCardStatus(media.id, media.mediaType, media.played, media.unplayedItemCount,
@@ -1466,7 +1696,7 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
                 }
             }
         }
-        if (libraryDisplay?.showTitles != false) {
+        if (libraryDisplay?.showTitles != false && !canvas) {
             app.reelstack.ui.components.RailCardCaption(media.title,
                 subtitle = if (libraryDisplay == null || !media.mediaType.equals("Series", true))
                     app.reelstack.ui.components.episodeLine(media.season, media.episode, media.subtitle) else "",
@@ -1484,7 +1714,19 @@ private fun LibraryCard(media: LibraryMedia, wide: Boolean, titleLines: Int, rev
 private fun UpcomingRail(items: List<UpcomingMedia>, onClick: (String) -> Unit) {
     ShelfRow {
         itemsIndexed(items, key = { _, media -> media.id }) { index, media ->
-            UpcomingCard(media, revealDelay = index.coerceAtMost(2) * 30) { onClick(media.id) }
+            val open = stringResource(R.string.canvas_open)
+            val day = upcomingDayLabel(media.dateLabel, media.airDateEpochMillis, LocalDate.now(), ZoneId.systemDefault(),
+                stringResource(R.string.calendar_today), stringResource(R.string.calendar_tomorrow))
+            val episode = app.reelstack.ui.components.episodeLine(media.season, media.episode, media.subtitle)
+            Box(Modifier.canvasPreview { app.reelstack.ui.components.CanvasPreview("upcoming-${media.id}", media.title,
+                line = listOf(episode, day).filter(String::isNotBlank).joinToString(" · "),
+                overview = app.reelstack.ui.components.readableMediaText(media.overview), artworkUrl = media.artworkUrl,
+                artworkRes = media.artworkRes, source = media.source, action = open) }) {
+                if (app.reelstack.ui.components.LocalCanvasPreview.current != null) CanvasPictureCard(media.title,
+                    listOf(media.title, episode, day).filter(String::isNotBlank).joinToString(", "), media.artworkUrl,
+                    media.artworkRes, media.source, wide = true, tag = "upcoming-cover-${media.id}", chip = day) { onClick(media.id) }
+                else UpcomingCard(media, revealDelay = index.coerceAtMost(2) * 30) { onClick(media.id) }
+            }
         }
     }
 }
@@ -1493,7 +1735,19 @@ private fun UpcomingRail(items: List<UpcomingMedia>, onClick: (String) -> Unit) 
 private fun RecentReleaseRail(items: List<UpcomingMedia>, onClick: (String) -> Unit) {
     ShelfRow {
         itemsIndexed(items, key = { _, media -> media.id }) { index, media ->
-            UpcomingCard(media, revealDelay = index.coerceAtMost(2) * 30, recent = true) { onClick(media.id) }
+            val open = stringResource(R.string.canvas_open)
+            val day = upcomingDayLabel(media.dateLabel, media.airDateEpochMillis, LocalDate.now(), ZoneId.systemDefault(),
+                stringResource(R.string.calendar_today), stringResource(R.string.calendar_tomorrow))
+            val episode = app.reelstack.ui.components.episodeLine(media.season, media.episode, media.subtitle)
+            Box(Modifier.canvasPreview { app.reelstack.ui.components.CanvasPreview("upcoming-${media.id}", media.title,
+                line = listOf(episode, day).filter(String::isNotBlank).joinToString(" · "),
+                overview = app.reelstack.ui.components.readableMediaText(media.overview), artworkUrl = media.artworkUrl,
+                artworkRes = media.artworkRes, source = media.source, action = open) }) {
+                if (app.reelstack.ui.components.LocalCanvasPreview.current != null) CanvasPictureCard(media.title,
+                    listOf(media.title, episode, day).filter(String::isNotBlank).joinToString(", "), media.artworkUrl,
+                    media.artworkRes, media.source, wide = true, tag = "upcoming-cover-${media.id}", chip = day) { onClick(media.id) }
+                else UpcomingCard(media, revealDelay = index.coerceAtMost(2) * 30, recent = true) { onClick(media.id) }
+            }
         }
     }
 }
@@ -1532,7 +1786,7 @@ private fun UpcomingCard(media: UpcomingMedia, revealDelay: Int, recent: Boolean
             .7f to Color.Black.copy(alpha = .62f), 1f to Color.Black.copy(alpha = .94f))))
         Row(Modifier.align(Alignment.TopStart).padding(14.dp).drawnBackground(Color.Black.copy(alpha = .76f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(app.reelstack.ui.components.SpoleIcons.Clock, null, tint = Primary, modifier = Modifier.size(14.dp))
+            Icon(app.reelstack.ui.components.SpoleIcons.Clock, null, tint = ArtworkTextSecondary, modifier = Modifier.size(14.dp))
             Text(dayLabel,
                 color = Color.White, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 6.dp))
@@ -1559,8 +1813,8 @@ internal fun UpcomingSectionTitle(onCalendarClick: () -> Unit, modifier: Modifie
             SectionTitle(androidx.compose.ui.res.stringResource(app.reelstack.R.string.home_upcoming), Modifier.weight(1f).padding(end = 12.dp))
             Surface(
                 onClick = onCalendarClick,
-                color = Primary.copy(alpha = 0.18f),
-                contentColor = PrimarySoft,
+                color = SurfaceRaised,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = CircleShape,
                 // 48 dp so the ring lies on the pill, not round the touch margin of a 40 dp one.
                 modifier = Modifier.heightIn(min = 48.dp).focusRing(CircleShape).testTag("home-calendar-button"),
@@ -1615,7 +1869,7 @@ private fun IncomingRow(media: IncomingMedia, onClick: () -> Unit) {
                     if (media.state == IncomingState.DOWNLOADING) app.reelstack.ui.components.SpoleIcons.Download else app.reelstack.ui.components.SpoleIcons.Clock,
                     contentDescription = null,
                     // Waiting in a queue is a normal state, not a problem the user must act on.
-                    tint = if (media.state == IncomingState.DOWNLOADING) Primary else Muted,
+                    tint = if (media.state == IncomingState.DOWNLOADING) MaterialTheme.colorScheme.onSurface else Muted,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(media.status, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(start = 6.dp))

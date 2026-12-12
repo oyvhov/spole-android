@@ -103,6 +103,10 @@ internal fun AppNavigationRail(
     modifier: Modifier = Modifier,
     compactTouch: Boolean = false,
     smartShelves: List<app.reelstack.data.model.SmartShelf> = emptyList(),
+    /** The menu carries search, as its first row. Null where the page has its own. */
+    onSearch: (() -> Unit)? = null,
+    /** Who is watching, at the foot of the menu. Null where the page shows the circle itself. */
+    profile: RailProfile? = null,
 ) {
     if (compactTouch) {
         AppCompactTouchNavigation(selectedTab, onSelect, isKidMode, modifier)
@@ -117,18 +121,32 @@ internal fun AppNavigationRail(
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     val toggleLabel = stringResource(if (expanded) R.string.sidebar_collapse else R.string.sidebar_expand)
     val brandInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // A television's collapsed menu stands straight on the page: a column in another grey cut every page in
+    // two. The panel comes with the labels, when the menu opens over the page.
+    val panel = app.reelstack.ui.theme.Surface
+    // A television menu that also carries search and the profile has two rows more than it had. With a season's
+    // shelf and two pinned libraries that was one row too many for 540 dp, and the row that fell under the edge
+    // was Settings. So Settings stands fixed above the profile, never scrolled away, and the rows stand a little
+    // closer: nine of them fit, and with more libraries it is the libraries that scroll.
+    val carriesAccount = profile != null
+    val rowGap = if (tv && carriesAccount) 2.dp else if (tv || carriesAccount) 4.dp else 8.dp
     Box(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(0.dp))
-        .testTag("side-navigation").background(app.reelstack.ui.theme.Surface)) {
+        .testTag("side-navigation").then(if (tv) Modifier.drawBehind { drawRect(panel, alpha = labelAlpha) }
+            // A tablet's menu pushes the page instead of lying over it, so it can stand on the page's own ground
+            // open as well as closed: no second grey, no line down the screen.
+            else Modifier)) {
         // Where the controls end, measured from the rail's own top, so the season's scene starts below them.
         var railTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var controlsEnd by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         app.reelstack.ui.components.SeasonalBackdrop(Modifier.matchParentSize()
+            .then(if (tv) Modifier.graphicsLayer { alpha = labelAlpha } else Modifier)
             .onGloballyPositioned { railTop = it.positionInWindow().y }, menu = true, menuClearAbove = { controlsEnd - railTop })
         Column(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(200.dp).fillMaxHeight()
             .onFocusChanged { if (tv) onFocusWithin(it.hasFocus) }
             .focusProperties { onEnter = { if (tv) selectedFocus.requestFocus() } }.focusGroup()
-            .padding(horizontal = 12.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).then(if (!tv) Modifier
+            .padding(horizontal = 12.dp, vertical = if (tv && carriesAccount) 20.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(rowGap)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (tv && carriesAccount) 40.dp else if (tv) 48.dp else 58.dp).then(if (!tv) Modifier
                 .testTag("sidebar-toggle").semantics { contentDescription = toggleLabel }
                 .clip(RoundedCornerShape(16.dp))
                 .focusOutline(brandInteraction, RoundedCornerShape(16.dp))
@@ -153,11 +171,21 @@ internal fun AppNavigationRail(
             val pinned = shortcuts.map { it.first } + listOfNotNull(seasonId) + shelfRows.map { it.pathId }
             // Home and the brand are fixed anchors. Only the remaining destinations scroll, so
             // focusing a low library shortcut cannot leave a clipped logo or Home sliver behind.
+            // Search is a place of its own, one step from every page, not an icon in a corner of some of them. It is
+            // the one row that is not a page, so it stands first, with a line under it (GS-6 in GLOBALT_SOK_PLAN.md).
+            if (onSearch != null) {
+                NavigationControl(stringResource(R.string.tv_menu_search),
+                    app.reelstack.ui.components.SpoleIcons.Search, false, onSearch, labelAlpha, Role.Button,
+                    Modifier.width(width - 24.dp).testTag("wide-search"), compact = tv)
+                val line = app.reelstack.ui.theme.Divider
+                Box(Modifier.width(width - 24.dp).padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp)
+                    .drawBehind { drawRect(line) })
+            }
             val home = tabs.first { it.tab == AppTab.HOME }
             NavigationControl(stringResource(home.label), home.icon, selectedTab == AppTab.HOME,
                 { onSelect(AppTab.HOME) }, labelAlpha, Role.Tab, Modifier.width(width - 24.dp)
                     .then(if (selectedTab == AppTab.HOME) Modifier.focusRequester(selectedFocus) else Modifier)
-                    .testTag("wide-tab-HOME"))
+                    .testTag("wide-tab-HOME"), compact = tv)
             var destinationViewport by remember { mutableStateOf(Rect.Zero) }
             Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp))
                 .onGloballyPositioned {
@@ -165,7 +193,7 @@ internal fun AppNavigationRail(
                     destinationViewport = Rect(origin.x, origin.y, origin.x + it.size.width, origin.y + it.size.height)
                 }
                 .verticalScroll(rememberScrollState()).testTag("sidebar-destinations"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                verticalArrangement = Arrangement.spacedBy(rowGap)) {
             menu
                 .filterNot { it == AppTab.HOME.name || isKidMode && it == AppTab.SETTINGS.name }
                 .mapNotNull { name -> tabs.find { it.tab.name == name } }.forEach { item ->
@@ -176,32 +204,56 @@ internal fun AppNavigationRail(
                         { onLibrarySelect(seasonId) }, labelAlpha, Role.Tab, Modifier.width(width - 24.dp)
                             .drawWholeSidebarRow(tv) { destinationViewport }
                             .then(if (selectedLibraryId == seasonId) Modifier.focusRequester(selectedFocus) else Modifier)
-                            .testTag("wide-season-$season"))
+                            .testTag("wide-season-$season"), compact = tv)
                     if (item.tab == AppTab.SETTINGS) shelfRows.forEach { shelf ->
                         NavigationControl(app.reelstack.ui.components.smartShelfName(shelf), shelf.icon.vector(),
                             selectedLibraryId == shelf.pathId, { onLibrarySelect(shelf.pathId) }, labelAlpha, Role.Tab,
                             Modifier.width(width - 24.dp).drawWholeSidebarRow(tv) { destinationViewport }
                                 .then(if (selectedLibraryId == shelf.pathId) Modifier.focusRequester(selectedFocus) else Modifier)
-                                .testTag("wide-shelf-${shelf.id}"))
+                                .testTag("wide-shelf-${shelf.id}"), compact = tv)
                     }
                     if (item.tab == AppTab.SETTINGS) shortcuts.forEach { (id, name) ->
                         NavigationControl(name, (libraryIcons[id] ?: LibraryIcon.LIBRARY).vector(), selectedLibraryId == id,
                             { onLibrarySelect(id) }, labelAlpha, Role.Tab, Modifier.width(width - 24.dp)
                                 .drawWholeSidebarRow(tv) { destinationViewport }
-                                .then(if (selectedLibraryId == id) Modifier.focusRequester(selectedFocus) else Modifier).testTag("wide-library-$id"))
+                                .then(if (selectedLibraryId == id) Modifier.focusRequester(selectedFocus) else Modifier).testTag("wide-library-$id"), compact = tv)
                     }
-                    NavigationControl(stringResource(item.label), item.icon, selectedTab == item.tab &&
+                    if (!(carriesAccount && item.tab == AppTab.SETTINGS)) NavigationControl(stringResource(item.label), item.icon, selectedTab == item.tab &&
                         (item.tab != AppTab.LIBRARY || selectedLibraryId !in pinned),
                         { onSelect(item.tab) }, labelAlpha, Role.Tab, Modifier.width(width - 24.dp)
                             .drawWholeSidebarRow(tv) { destinationViewport }
                             .then(if (selectedTab == item.tab && (item.tab != AppTab.LIBRARY || selectedLibraryId !in pinned))
-                                Modifier.focusRequester(selectedFocus) else Modifier).testTag("wide-tab-${item.tab.name}"))
+                                Modifier.focusRequester(selectedFocus) else Modifier).testTag("wide-tab-${item.tab.name}"), compact = tv)
                 }
-            Spacer(Modifier.height(0.dp).onGloballyPositioned { controlsEnd = it.positionInWindow().y })
+            if (!carriesAccount) Spacer(Modifier.height(0.dp).onGloballyPositioned { controlsEnd = it.positionInWindow().y })
             }
+            if (carriesAccount && !isKidMode && AppTab.SETTINGS.name in menu) tabs.find { it.tab == AppTab.SETTINGS }?.let { item ->
+                NavigationControl(stringResource(item.label), item.icon, selectedTab == AppTab.SETTINGS,
+                    { onSelect(AppTab.SETTINGS) }, labelAlpha, Role.Tab, Modifier.width(width - 24.dp)
+                        .then(if (selectedTab == AppTab.SETTINGS) Modifier.focusRequester(selectedFocus) else Modifier)
+                        .testTag("wide-tab-SETTINGS"), compact = tv)
+            }
+            if (profile != null) NavigationControl(profile.name, app.reelstack.ui.components.SpoleIcons.Person, false,
+                profile.onClick, labelAlpha, Role.Button, Modifier.width(width - 24.dp).testTag("wide-profile")
+                    // The season's scene starts under the last control, and here that is this row, not the end of the list.
+                    .then(if (carriesAccount) Modifier.onGloballyPositioned { controlsEnd = it.positionInWindow().y + it.size.height } else Modifier),
+                compact = tv, leading = profile.picture)
         }
     }
 }
+
+/**
+ * How wide the side menu stands where the profile menu is opened from its last row, so the profile menu unfolds
+ * beside that row. Null where it is opened from the circle in the top-right corner.
+ */
+internal val LocalProfileMenuAtSide = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
+/** Who is watching, as the menu's last row: [picture] in the icon's place, [name] beside it when the menu is open. */
+internal class RailProfile(
+    val name: String,
+    val picture: @Composable () -> Unit,
+    val onClick: () -> Unit,
+)
 
 /**
  * A remote scroll may leave the preceding destination partly behind the viewport edge.

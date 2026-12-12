@@ -21,7 +21,7 @@ internal fun LibraryRating(rating: String, modifier: Modifier = Modifier) {
         .clearAndSetSemantics { contentDescription = description }
         .padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(SpoleIcons.Star, null, Modifier.size(13.dp), tint = Color(0xFFE5C77A))
+        Icon(SpoleIcons.Star, null, Modifier.size(13.dp), tint = app.reelstack.ui.theme.ArtworkTextSecondary)
         Text(rating, color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }

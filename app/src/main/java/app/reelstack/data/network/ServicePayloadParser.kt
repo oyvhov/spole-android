@@ -36,6 +36,9 @@ data class RemotePlayback(
     val paused: Boolean,
     val artworkItemId: String?,
     val artworkUrl: String? = null,
+    /** The title's backdrop as a server path, and the address the client makes of it. */
+    val backdropPath: String? = null,
+    val backdropUrl: String? = null,
     /** Carried as numbers so the screen can write them in the reader's own language. */
     val season: Int? = null,
     val episode: Int? = null,
@@ -103,6 +106,7 @@ data class RemoteLibraryItem(
     val bannerUrl: String? = null,
     /** The signed-in user's count; absent is unknown, never the total episode count. */
     val unplayedItemCount: Int? = null,
+    val productionYear: Int? = null,
 )
 
 data class RemoteLibraryView(
@@ -389,6 +393,7 @@ object ServicePayloadParser {
                 facts = libraryFacts(item, mediaType, runtime),
                 genres = stringArray(item, "Genres", "genres"),
                 premiereDate = item.string("PremiereDate") ?: item.string("premiereDate"),
+                productionYear = year,
                 tmdbId = (item.obj("ProviderIds") ?: item.obj("providerIds"))?.let {
                     (it.string("Tmdb") ?: it.string("tmdb"))?.toIntOrNull()
                 },
@@ -829,6 +834,10 @@ object ServicePayloadParser {
             artworkItemId = item.string("SeriesId") ?: item.string("seriesId")
                 ?: item.string("PrimaryImageItemId") ?: item.string("primaryImageItemId")
                 ?: item.string("Id") ?: item.string("id"),
+            // An episode's backdrop is its series'; a film has its own.
+            backdropPath = imagePath(item.string("ParentBackdropItemId") ?: item.string("SeriesId"), "Backdrop/0",
+                item.array("ParentBackdropImageTags").firstOrNull()?.jsonPrimitive?.contentOrNull)
+                ?: imagePath(item.string("Id"), "Backdrop/0", item.array("BackdropImageTags").firstOrNull()?.jsonPrimitive?.contentOrNull),
             season = season,
             episode = episode,
         )

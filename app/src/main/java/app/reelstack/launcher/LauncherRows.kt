@@ -5,6 +5,7 @@ import app.reelstack.data.model.ServiceConnection
 import app.reelstack.data.model.ServiceKind
 import app.reelstack.data.model.UserProfile
 import app.reelstack.data.repository.AccountRows
+import app.reelstack.ui.julekalender.started
 import app.reelstack.ui.screens.railArtworkUrl
 
 /**
@@ -34,6 +35,35 @@ data class LauncherRowItem(
     val critic: Int?,
     /** The server's rating as it gives it ("15", "PG-13"); Stova keeps its hero within the profile's age with it. */
     val official: String? = null,
+    /** Only on a `julekalender` row: what Stova draws the calendar with. */
+    val calendar: LauncherCalendarColumns? = null,
+)
+
+/** The calendar columns of a `julekalender` row; colours are `#RRGGBB`. */
+data class LauncherCalendarColumns(
+    val calendar: String,
+    val door: Int,
+    val opened: Int,
+    val behind: Int,
+    val theme: String,
+    val night: String,
+    val mid: String,
+    val accent: String,
+    val warm: String,
+    val text: String,
+    /** Days left until 1 December; null from the first of December. */
+    val daysUntil: Int?,
+    /** Today's door number, 1 to 24, during advent; null before 1 December. */
+    val today: Int? = null,
+    /**
+     * One letter per door, 1 to 24: `o` opened, `s` started but not finished, `t` today, `r` ready (an earlier door
+     * still to open), `l` locked, `m` missing. Stova's hero draws the calendar's doors with it.
+     */
+    val doors: String? = null,
+    /** The episode's own title behind [door], or null when it has none («Episode 7», the series' name again). */
+    val episodeTitle: String? = null,
+    /** Regular seasons visible to this account, including ones hidden from the calendar row. */
+    val seasonCount: Int = 1,
 )
 
 /** The rows Stova gets, in the order it shows them. */
@@ -41,6 +71,7 @@ object LauncherRowNames {
     const val WATCHING = "continue"
     const val MOVIES = "latest_movies"
     const val SERIES = "latest_series"
+    const val JULEKALENDER = "julekalender"
 }
 
 /** The profile with this account, an own or child profile before the main one, as for `spole://profile`. */
@@ -90,6 +121,107 @@ private fun LibraryMedia.card(row: String, connection: ServiceConnection): Launc
         critic = criticRating,
         official = officialRating,
     )
+}
+
+/**
+ * The date the calendar rows count from: the same one the app uses (debug date in debug builds, the
+ * in-memory launch preview for a grown-up's profile, else the clock). A child never gets the preview.
+ */
+internal fun launcherJulekalenderDate(profile: UserProfile, debugDate: java.time.LocalDate?, debug: Boolean,
+    zone: java.time.ZoneId): java.time.LocalDate =
+    app.reelstack.ui.julekalenderToday(debugDate, debug, zone, app.reelstack.ui.JuleDatePreview.date, kids = profile.isKid)
+
+/**
+ * Everything Stova gets for one account: the ordinary rows first, then the calendar rows. The calendars are
+ * cached for a few minutes (Stova asks often) and a failing calendar fetch never costs the ordinary rows.
+ */
+internal fun launcherRowsWithCalendars(connection: ServiceConnection, date: java.time.LocalDate, hidden: Set<String>,
+    normal: (List<app.reelstack.data.julekalender.Julekalender>) -> List<LauncherRowItem>,
+    calendars: () -> List<app.reelstack.data.julekalender.Julekalender>,
+    cache: app.reelstack.data.julekalender.JulekalenderCache = app.reelstack.data.julekalender.JulekalenderCache.shared): List<LauncherRowItem> {
+    if (!app.reelstack.data.julekalender.Advent.rowVisible(date)) return runCatching { normal(emptyList()) }.getOrNull().orEmpty()
+    val known = runCatching { cache.getOrFetch(connection, date, fetch = calendars) }.getOrNull().orEmpty()
+    val ordinary = runCatching { normal(known) }.getOrNull().orEmpty()
+    val extra = runCatching { launcherCalendarItems(connection, known, date, hidden) }.getOrNull().orEmpty()
+    return ordinary + extra
+}
+
+/**
+ * Continue watching for Stova while the calendar row is up: a calendar episode not yet begun is left to that row,
+ * where its door decides whether it may open, so tomorrow's door never waits here as «next». One half watched stays.
+ */
+internal fun launcherWatchingWithoutDoors(watching: List<LibraryMedia>,
+    calendars: List<app.reelstack.data.julekalender.Julekalender>): List<LibraryMedia> =
+    if (calendars.isEmpty()) watching
+    else watching.filterNot { (it.progress ?: 0f) <= 0f && app.reelstack.data.julekalender.isJulekalenderEpisode(it, calendars) }
+
+private fun Long.hex() = "#%06X".format(this and 0xFFFFFF)
+
+/**
+ * The calendar watched last comes first, the one Continue watching would name; calendars never watched keep
+ * their order after those that have been.
+ */
+internal fun launcherCalendarOrder(calendars: List<app.reelstack.data.julekalender.Julekalender>): List<app.reelstack.data.julekalender.Julekalender> =
+    calendars.sortedByDescending { calendar -> calendar.doors.mapNotNull { it.episode?.lastActivityEpochMillis }.maxOrNull() ?: Long.MIN_VALUE }
+
+/**
+ * One row per calendar for Stova, only from 24 November to 24 December. The door is the first one
+ * that can be opened and has not been (today's or an earlier one); when none is left, the last door.
+ * Calendars the profile has hidden are left out, as in Spole's own row.
+ */
+fun launcherCalendarItems(connection: ServiceConnection, calendars: List<app.reelstack.data.julekalender.Julekalender>,
+    date: java.time.LocalDate, hidden: Set<String>): List<LauncherRowItem> {
+    if (!app.reelstack.data.julekalender.Advent.rowVisible(date)) return emptyList()
+    return launcherCalendarOrder(calendars.filter { it.key.id !in hidden }).mapNotNull { calendar ->
+        // Before 1 December the first door is the one to wait for; after the last, the last.
+        val luke = calendar.next(date)
+            ?: calendar.doors.takeIf { app.reelstack.data.julekalender.Advent.beforeFirst(date) }?.firstOrNull { it.episode != null }
+            ?: calendar.doors.lastOrNull { it.episode != null } ?: return@mapNotNull null
+        val episode = luke.episode ?: return@mapNotNull null
+        val palette = app.reelstack.data.julekalender.JulekalenderThemes.byKey(calendar.themeKey).palette
+        LauncherRowItem(
+            row = LauncherRowNames.JULEKALENDER,
+            kind = connection.kind.name.lowercase(),
+            user = connection.userId,
+            server = connection.name,
+            id = episode.remoteId ?: episode.id.substringAfter('-'),
+            type = "Episode",
+            title = calendar.seriesTitle,
+            seriesName = calendar.seriesTitle,
+            season = calendar.key.season,
+            episode = luke.number,
+            year = calendar.year, runtime = null, progress = null, overview = episode.overview?.takeIf { it.isNotBlank() },
+            wide = calendar.thumbUrl,
+            poster = episode.posterUrl ?: episode.artworkUrl,
+            backdrop = calendar.backdropUrl,
+            logo = calendar.seriesLogoUrl,
+            community = null, critic = null,
+            calendar = LauncherCalendarColumns(
+                calendar = calendar.key.id, door = luke.number, opened = calendar.openedCount, behind = calendar.behind,
+                theme = calendar.themeKey, night = palette.night.hex(), mid = palette.mid.hex(), accent = palette.accent.hex(),
+                warm = palette.warm.hex(), text = palette.text.hex(),
+                daysUntil = app.reelstack.data.julekalender.Advent.daysUntilFirst(date),
+                today = app.reelstack.data.julekalender.Advent.day(date),
+                seasonCount = calendar.seasonCount,
+                doors = calendar.doors.joinToString("") { it.launcherCode() },
+                episodeTitle = episode.title.takeUnless { app.reelstack.ui.julekalender.isNumberTitle(it) ||
+                    app.reelstack.data.julekalender.stripCountryCode(it).equals(app.reelstack.data.julekalender.stripCountryCode(calendar.seriesTitle), ignoreCase = true) },
+            ),
+        )
+    }
+}
+
+/** The door's letter in [LauncherCalendarColumns.doors]. */
+private fun app.reelstack.data.julekalender.Luke.launcherCode(): String = when {
+    started() -> "s"
+    else -> when (state) {
+        app.reelstack.data.julekalender.LukeState.OPENED -> "o"
+        app.reelstack.data.julekalender.LukeState.TODAY -> "t"
+        app.reelstack.data.julekalender.LukeState.READY -> "r"
+        // The calendar can draw a future door before the episode arrives. Stova uses "l" to promise a new episode tomorrow.
+        app.reelstack.data.julekalender.LukeState.LOCKED -> if (episode?.available == true) "l" else "m"
+        app.reelstack.data.julekalender.LukeState.MISSING -> "m"
+    }
 }
 
 /** What an item action from Stova ended in. Fixed words: R8 renames classes in a release. */

@@ -95,8 +95,8 @@ fun NowPlayingSkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun LibraryRailSkeleton(description: String, modifier: Modifier = Modifier, wide: Boolean = false,
     tabletArtwork: Boolean = app.reelstack.ui.theme.LocalTabletCanvas.current) {
-    val cardWidth = (if (wide) { if (tabletArtwork) 292.dp else ReelLayout.EpisodeWidth }
-        else { if (tabletArtwork) 158.dp else ReelLayout.PosterWidth }) * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale
+    val cardWidth = (if (wide) { if (tabletArtwork) ReelLayout.CanvasWideWidth else ReelLayout.EpisodeWidth }
+        else { if (tabletArtwork) ReelLayout.CanvasPosterWidth else ReelLayout.PosterWidth }) * app.reelstack.ui.theme.LocalPersonalization.current.artworkSize.scale
     val artworkHeight = if (wide) cardWidth * 9f / 16f else cardWidth * 1.5f
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),

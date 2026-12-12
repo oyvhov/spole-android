@@ -100,12 +100,12 @@ fun WelcomeScreen(
                                 ServiceKind.EMBY -> stringResource(R.string.welcome_emby)
                                 ServiceKind.SEERR -> stringResource(R.string.welcome_seerr)
                             }, color = if (primary) app.reelstack.ui.theme.Ink.copy(alpha = 0.72f)
-                            else if (connected) Primary else Muted,
+                            else if (connected) MaterialTheme.colorScheme.onSurface else Muted,
                                 fontSize = 12.sp, lineHeight = 16.sp)
                         }
                         // stringResource(R.string.action_connect) says what happens; a bare plus reads as "add another".
                         if (connected) {
-                            Icon(app.reelstack.ui.components.SpoleIcons.Done, null, tint = Primary, modifier = Modifier.size(20.dp))
+                            Icon(app.reelstack.ui.components.SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                         } else {
                             Text(stringResource(R.string.action_connect), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                                 color = if (primary) app.reelstack.ui.theme.Ink else PrimarySoft)

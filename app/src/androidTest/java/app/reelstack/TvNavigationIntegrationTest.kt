@@ -21,7 +21,7 @@ class TvNavigationIntegrationTest {
     @Test fun appStartsCollapsedExpandsOnlyOnLeftAndCollapsesAfterSelection() = checkNavigation(false)
     @Test fun hiddenSidebarOpensFromLeftEdgeWithoutMovingContent() = checkNavigation(true)
 
-    @Test fun topMenuReplacesTheRailAndRemoteCanReturnToThePage() {
+    @Test fun aStoredTopMenuOpensAsTheSideMenuWithSearchAndProfile() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         org.junit.Assume.assumeTrue(context.getSystemService(android.app.UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION)
@@ -34,47 +34,75 @@ class TvNavigationIntegrationTest {
             container.preferencesRepository.onboardingCompleted = true
             container.preferencesRepository.personalization = Personalization(tvMenuStyle = app.reelstack.data.model.TvMenuStyle.TOP_BAR)
             lateinit var model: ReelstackViewModel
-            instrumentation.runOnMainSync { model = ReelstackViewModel(container); store.put("top-navigation", model) }
+            instrumentation.runOnMainSync { model = ReelstackViewModel(container); store.put("side-navigation-legacy", model) }
             rule.setContent {
                 val mode = androidx.compose.ui.platform.LocalInputModeManager.current
                 androidx.compose.runtime.SideEffect { mode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
                 ReelstackTheme { androidx.compose.foundation.layout.Box { ReelstackApp(model) } }
             }
             rule.mainClock.advanceTimeBy(1000)
-            rule.onNodeWithTag("side-navigation").assertDoesNotExist()
+            // The menu line across the top is retired: a television that had chosen it gets the side menu.
+            rule.onNodeWithTag("tv-top-bar").assertDoesNotExist()
+            rule.onNodeWithTag("side-navigation").assertWidthIsEqualTo(80.dp)
+            rule.runOnIdle { assertEquals(app.reelstack.data.model.TvMenuStyle.SIDEBAR, container.preferencesRepository.personalization.tvMenuStyle) }
+            // The side menu carries the profile and the search, so Home shows neither in its own corner.
             rule.onNodeWithTag("home-account").assertDoesNotExist()
-            saveTvReview("top-menu-home", rule.onRoot().captureToImage())
-            // The picture runs behind the menu line, not below it: the hero starts at the top edge, its words under the line.
-            rule.onNodeWithTag("tablet-library-feature").assertTopPositionInRootIsEqualTo(0.dp)
-            val line = rule.onNodeWithTag("tv-top-bar").fetchSemanticsNode().boundsInRoot
-            val words = rule.onNodeWithTag("feature-caption", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue("the words start ${words.top} px down, above the line's ${line.bottom} px", words.top >= line.bottom)
+            // Settings stands fixed above the profile, outside the list that scrolls: with a season's shelf and two
+            // pinned libraries it was the row that fell under the edge of a real television.
+            rule.onNode(hasTestTag("wide-tab-SETTINGS") and hasAnyAncestor(hasTestTag("sidebar-destinations"))).assertDoesNotExist()
+            val settings = rule.onNodeWithTag("wide-tab-SETTINGS").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(settings.bottom <= rule.onNodeWithTag("wide-profile").getUnclippedBoundsInRoot().top)
+            assertTrue(settings.top >= rule.onNodeWithTag("sidebar-destinations").getUnclippedBoundsInRoot().bottom)
+            rule.onNodeWithTag("wide-profile").performClick()
+            rule.onNodeWithTag("profile-menu").assertIsDisplayed()
+            rule.runOnIdle { model.closeSheet() }
+            rule.onNodeWithTag("wide-search").performClick()
+            rule.runOnIdle { assertTrue(model.uiState.value.globalSearchOpen) }
+            rule.onNodeWithTag("resume-card-resume-severance").assertDoesNotExist()
+            saveTvReview("side-menu-search", rule.onRoot().captureToImage())
+        } finally {
+            instrumentation.runOnMainSync { store.clear() }
+            container.preferencesRepository.personalization = oldOptions
+            container.preferencesRepository.onboardingCompleted = oldOnboarding
+        }
+    }
+
+    @Test fun theCanvasTellsAboutTheCardTheRemoteStandsOn() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        org.junit.Assume.assumeTrue(context.getSystemService(android.app.UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION)
+        val container = AppContainer(context)
+        val oldOptions = container.preferencesRepository.personalization
+        val oldOnboarding = container.preferencesRepository.onboardingCompleted
+        val store = ViewModelStore()
+        try {
+            ServiceKind.entries.forEach(container.connectionRepository::delete)
+            container.preferencesRepository.onboardingCompleted = true
+            container.preferencesRepository.personalization = Personalization()
+            lateinit var model: ReelstackViewModel
+            instrumentation.runOnMainSync { model = ReelstackViewModel(container); store.put("canvas", model) }
+            rule.setContent {
+                val mode = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.SideEffect { mode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+                ReelstackTheme { ReelstackApp(model) }
+            }
+            rule.mainClock.advanceTimeBy(1000)
+            rule.waitForIdle()
+            // No featured title of its own: the words above the rows are the card's.
+            rule.onNodeWithTag("canvas-hero").assertExists()
+            rule.onNodeWithTag("tablet-library-feature").assertDoesNotExist()
             rule.onNodeWithTag("resume-card-resume-severance")
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) { it() }
-            repeat(8) {
-                if (rule.onAllNodes(hasTestTag("tv-top-HOME") and isFocused()).fetchSemanticsNodes().isEmpty())
-                    rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-            }
-            rule.onNodeWithTag("tv-top-HOME").assertIsFocused()
-                .performKeyInput { pressKey(Key.DirectionRight) }
-            rule.runOnIdle { assertEquals(AppTab.HOME, model.uiState.value.selectedTab) }
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-            rule.onNodeWithTag("tv-top-HOME").assertIsNotFocused()
-            rule.onNodeWithTag("tv-top-account").performClick()
-            rule.onNodeWithTag("profile-menu").assertIsDisplayed()
-            rule.onNodeWithTag("tv-top-HOME").assertDoesNotExist()
-            rule.runOnIdle { model.closeSheet() }
-            rule.onNodeWithTag("tv-top-search").performClick()
-            rule.runOnIdle { assertTrue(model.uiState.value.globalSearchOpen) }
-            rule.onNodeWithTag("tv-top-search").assertIsSelected().assertIsDisplayed()
-            rule.onNodeWithTag("tv-top-search")
-                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) { it() }
-                .performKeyInput { pressKey(Key.DirectionDown) }
-            rule.onNodeWithTag("tv-top-search").assertIsNotFocused()
-            rule.onNodeWithTag("resume-card-resume-severance").assertDoesNotExist()
-            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
-            rule.onNodeWithTag("tv-top-search").assertIsFocused()
-            saveTvReview("top-menu-search", rule.onRoot().captureToImage())
+                .assertIsFocused()
+            rule.onNodeWithTag("canvas-title", useUnmergedTree = true).assertTextEquals("Severance")
+            rule.onNodeWithTag("resume-card-resume-severance").performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithTag("resume-card-resume-odyssey").assertIsFocused()
+            rule.onNodeWithTag("canvas-title", useUnmergedTree = true).assertTextEquals("The Odyssey")
+            // The rows start under the words, and the first one is whole.
+            val words = rule.onNodeWithTag("canvas-words", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val card = rule.onNodeWithTag("resume-card-resume-odyssey").fetchSemanticsNode().boundsInRoot
+            assertTrue("the card starts ${card.top} px down, above the words' end at ${words.bottom} px", card.top >= words.bottom)
+            saveTvReview("canvas-home", rule.onRoot().captureToImage())
         } finally {
             instrumentation.runOnMainSync { store.clear() }
             container.preferencesRepository.personalization = oldOptions

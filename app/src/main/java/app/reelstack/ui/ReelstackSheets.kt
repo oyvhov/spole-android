@@ -109,6 +109,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -196,6 +197,11 @@ fun ReelstackSheets(
     onRequestEdition: (Boolean) -> Unit = {},
     onRequestProfile: (Int) -> Unit = {},
     onRequestFolder: (String) -> Unit = {},
+    onLoadJulekalendrar: (Boolean) -> Unit = {},
+    onOpenJulekalender: (String) -> Unit = {},
+    onRemoveJulekalenderFromContinue: (String) -> Unit = {},
+    onUnhideJulekalender: (String) -> Unit = {},
+    julekalenderDate: () -> java.time.LocalDate = { java.time.LocalDate.now() },
 ) {
     val sheet = state.activeSheet ?: return
     // The profile menu is an anchored popup owned by the shell. Falling through to the dialog here
@@ -268,7 +274,7 @@ fun ReelstackSheets(
     StableSheetDialog(dismissEnabled = state.requestDraft?.sending != true, onDismiss = onDismiss,
         maxWidthDp = if (filmRequest && tvSheet) 600f else null,
         maxHeightDp = if (filmRequest) (if (tvSheet) 420f else 500f) else null,
-        fullScreen = tvDetails || tvPerson,
+        fullScreen = tvDetails || tvPerson || sheet is AppSheet.Julekalender,
         expanded = phoneDetails || (personPage && !tvPerson),
         compact = sheet is AppSheet.ConnectionEditor &&
             state.connections.any { it.kind == connectionDraft?.kind && it.baseUrl.isNotBlank() } &&
@@ -311,9 +317,14 @@ fun ReelstackSheets(
                             onFavourite = onFavourite, onPlayed = onPlayed, onSeason = onSeason, onEpisodeSeries = onEpisodeSeries,
                             onOfflineDownload = onOfflineDownload,
                             onPersonTitles = onPersonTitles, onPersonTitle = onPersonTitle, onEpisodeClick = onEpisodeClick,
-                            onWithdraw = onWithdraw, onNotify = onNotify, onRelated = onRelated, onSeerrPerson = onSeerrPerson)
+                            onWithdraw = onWithdraw, onNotify = onNotify, onRelated = onRelated, onSeerrPerson = onSeerrPerson,
+                            onOpenJulekalender = onOpenJulekalender, onLoadJulekalendrar = onLoadJulekalendrar)
                     }
                 }
+                is AppSheet.Julekalender -> app.reelstack.ui.julekalender.JulekalenderSheetContent(
+                    state, sheet.key, julekalenderDate(), onLoadJulekalendrar, closeOrReturn,
+                    onRemoveFromContinue = { onRemoveJulekalenderFromContinue(sheet.key) },
+                    onUnhide = { onUnhideJulekalender(sheet.key) })
                 is AppSheet.Person -> androidx.compose.runtime.key(sheet.id) {
                     PersonSheet(state.personPage, onTitle = onPersonPageTitle)
                 }
@@ -425,7 +436,9 @@ internal fun RichTitleDetailsSheet(state: ReelstackUiState, onAddMedia: (String)
     onWithdraw: (String) -> Unit = {},
     onNotify: (String, Boolean) -> Unit = { _, _ -> },
     onRelated: (String) -> Unit = {},
-    onSeerrPerson: (Int) -> Unit = {}) {
+    onSeerrPerson: (Int) -> Unit = {},
+    onOpenJulekalender: (String) -> Unit = {},
+    onLoadJulekalendrar: (Boolean) -> Unit = {}) {
     val details = state.contentDetails ?: return
     // Freeze the opening artwork and title. Late metadata must not replace or resize the hero.
     var opening by remember(details.key) { mutableStateOf(details) }
@@ -553,9 +566,16 @@ internal fun RichTitleDetailsSheet(state: ReelstackUiState, onAddMedia: (String)
     // On a television «Be om» leads the action group, before «Følg i kalenderen» and «Trailer», and takes the
     // start focus: the primary action is the one a reader came for (Apple: first, and the most prominent).
     val requestAction = if (tv) seerrActions.firstOrNull { it.tag == "title-request" } else null
+    // The calendar may not be loaded when a series is opened straight from search; it is cached per day.
+    LaunchedEffect(details.key, isSeries) {
+        if (isSeries && state.julekalendrar.isEmpty()) onLoadJulekalendrar(false)
+    }
+    val calendar = if (isSeries) julekalenderFor(state, details.remoteId?.takeIf(String::isNotBlank)
+        ?: details.source?.let { s -> details.key.removePrefix("${s.name.lowercase(java.util.Locale.ROOT)}-") }, details.source) else null
     val actions: @Composable () -> Unit = {
         TitleActionRow(state, details, chosenAudio, chosenSubtitle, chosenVersion, onFavourite, onPlayed,
-            leading = requestAction?.let { ask -> { app.reelstack.ui.components.TextActions(listOf(ask), focusFirst = true) } },
+            calendarKey = calendar?.key?.id, onOpenCalendar = onOpenJulekalender,
+            leading = requestAction?.let { ask -> { app.reelstack.ui.components.TextActions(listOf(ask), focusFirst = calendar == null) } },
             onSeries = if (mediaType == "Episode" && state.seriesBrowse.seriesId.isNotBlank()) onEpisodeSeries else null,
             onOfflineDownload = onOfflineDownload, onCalendarFollow = onCalendarFollow,
             includePlayback = tv,
@@ -586,7 +606,7 @@ internal fun RichTitleDetailsSheet(state: ReelstackUiState, onAddMedia: (String)
                 actions()
                 if (isSeries) SeriesPlayNote(state.seriesBrowse, details.key)
                 app.reelstack.ui.components.TextActions(seerrActions.filterNot { it === requestAction }, Modifier.padding(top = 16.dp),
-                    focusFirst = requestAction == null && detailPlaybackTarget(state, details) == null)
+                    focusFirst = requestAction == null && calendar == null && detailPlaybackTarget(state, details) == null)
             } else {
                 DetailTextSkeleton(Modifier.fillMaxWidth().padding(top = 24.dp).testTag("detail-loading"))
             }
@@ -701,7 +721,7 @@ internal fun RichTitleDetailsSheet(state: ReelstackUiState, onAddMedia: (String)
         if (tv && !wideDetail) synopsis()
         if (isSeries) SeriesPlayNote(state.seriesBrowse, details.key)
         if (tv) app.reelstack.ui.components.TextActions(seerrActions.filterNot { it === requestAction }, Modifier.padding(top = 16.dp),
-            focusFirst = requestAction == null && detailPlaybackTarget(state, details) == null)
+            focusFirst = requestAction == null && calendar == null && detailPlaybackTarget(state, details) == null)
         if (details.title != opening.title) {
             Text(details.title, style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(top = 20.dp))
@@ -900,6 +920,9 @@ private fun TitleActionRow(
     seriesFocus: FocusRequester? = null,
     includePlayback: Boolean = true,
     onCalendarFollow: (ContentDetails) -> Unit = {},
+    /** Id of the advent calendar this series holds: its button comes first and takes the start focus. */
+    calendarKey: String? = null,
+    onOpenCalendar: (String) -> Unit = {},
     /** The group's primary action when it is not Play (Seerr's «Be om»): first in the row. */
     leading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -907,13 +930,13 @@ private fun TitleActionRow(
     val television = (androidx.compose.ui.platform.LocalConfiguration.current.uiMode and
         android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-    val marks = details.source in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY) &&
+    val connectedLibrary = details.source in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY) &&
         state.connections.any { it.kind == details.source && it.token.isNotBlank() } &&
-        !details.mediaType.equals("Series", true) && !details.mediaType.equals("Season", true)
-    val offlineTarget = mediaActionTarget(state, details.key)
-    val offlineAllowed = !television && !state.isKidMode && offlineTarget?.remoteId != null &&
-        offlineTarget.source in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY)
-    val seriesDownload = details.mediaType.equals("Series", true)
+        !details.mediaType.equals("Season", true)
+    val libraryTarget = mediaActionTarget(state, details.key)
+    val offlineAllowed = !television && !state.isKidMode && libraryTarget?.remoteId != null &&
+        libraryTarget.source in setOf(ServiceKind.JELLYFIN, ServiceKind.EMBY)
+    val series = details.mediaType.equals("Series", true)
     val seriesEpisodes = remember(state.seriesBrowse.openedFor, state.seriesBrowse.nextUp, state.seriesBrowse.currentEpisodes) {
         listOfNotNull(resumeTarget(state.seriesBrowse)) + state.seriesBrowse.currentEpisodes
     }.distinctBy { it.remoteId ?: it.id }.filter { it.remoteId != null }
@@ -931,9 +954,24 @@ private fun TitleActionRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // TV keeps Play with the other actions. Mobile pins Play outside this scrolling row.
+            if (calendarKey != null) OpenCalendarButton(calendarKey, television, onOpenCalendar)
             if (includePlayback) IntegratedPlaybackButton(state, details,
-                if (television) Modifier else Modifier.fillMaxWidth(), audioIndex, subtitleIndex, versionId)
+                if (television) Modifier else Modifier.fillMaxWidth(), audioIndex, subtitleIndex, versionId,
+                takeFocus = calendarKey == null)
             leading?.invoke()
+            if (series && connectedLibrary && details.libraryAvailable && !libraryTarget?.remoteId.isNullOrBlank()) {
+                TextButton(
+                    onClick = { if (!details.updating) onPlayed(details.key, !details.played) },
+                    enabled = !details.loading,
+                    modifier = Modifier.heightIn(min = 52.dp).focusRing(ButtonDefaults.textShape)
+                        .semantics { if (details.updating) disabled() }.testTag("detail-played"),
+                ) {
+                    Icon(if (details.played) app.reelstack.ui.components.SpoleIcons.Done else app.reelstack.ui.components.SpoleIcons.DoneCircle,
+                        null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(if (details.played) R.string.library_series_played_unmark else R.string.library_series_played_mark))
+                }
+            }
             if (!state.isKidMode && details.tmdbId != null &&
                 state.connections.any { it.kind == ServiceKind.SEERR && it.sessionCookie && it.userId.isNotBlank() } &&
                 (details.mediaType?.lowercase() in setOf("movie", "series", "tv") ||
@@ -955,7 +993,7 @@ private fun TitleActionRow(
             details.trailerUrl?.let { trailer ->
                 app.reelstack.ui.components.TrailerPreview(trailer, details.title)
             }
-            if (marks) {
+            if (connectedLibrary && !series) {
                 IconAction(
                     icon = if (details.played) app.reelstack.ui.components.SpoleIcons.Done
                     else app.reelstack.ui.components.SpoleIcons.DoneCircle,
@@ -975,7 +1013,7 @@ private fun TitleActionRow(
                     enabled = !details.updating,
                 ) { onFavourite(details.key, !details.favourite) }
             }
-            if (offlineAllowed && (seriesDownload || details.mediaType.equals("Movie", true) ||
+            if (offlineAllowed && (series || details.mediaType.equals("Movie", true) ||
                     details.mediaType.equals("Episode", true) || details.mediaType.equals("Video", true))) {
                 IconCommand(
                     icon = app.reelstack.ui.components.SpoleIcons.Download,
@@ -985,14 +1023,14 @@ private fun TitleActionRow(
                     busy = preparingOffline,
                     busyDescription = stringResource(R.string.offline_preparing),
                 ) {
-                    if (seriesDownload) {
+                    if (series) {
                         seriesDownloadNotice = when {
                             state.seriesBrowse.loading -> R.string.offline_series_loading
                             seriesEpisodes.isEmpty() -> R.string.offline_series_empty
                             else -> null
                         }
                         if (seriesDownloadNotice == null) chooseEpisode = true
-                    } else onOfflineDownload(offlineTarget, audioIndex, subtitleIndex, versionId, details.key)
+                    } else onOfflineDownload(libraryTarget, audioIndex, subtitleIndex, versionId, details.key)
                 }
             }
             if (onSeries != null) {
@@ -1084,13 +1122,14 @@ private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, ac
     onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val background = when {
-        active && emphaticActive -> Primary
-        active -> MaterialTheme.colorScheme.primaryContainer
+        // «Sett» is a light disc, not the accent: beside «Spel av» it was a second accent button that plays nothing.
+        active && emphaticActive -> MaterialTheme.colorScheme.onSurface
+        active -> MaterialTheme.colorScheme.onSurface.copy(alpha = .18f)
         else -> SurfaceRaised
     }
     val tint = when {
         active && emphaticActive -> Ink
-        active -> Primary
+        active -> MaterialTheme.colorScheme.onSurface
         else -> Muted
     }
     Box(
@@ -1144,19 +1183,49 @@ private fun IconCommand(
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp).testTag("$tag-progress")
                     .semantics { contentDescription = busyDescription ?: description },
-                color = Primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 strokeWidth = 2.dp,
             )
         } else {
-            Icon(icon, description, Modifier.size(23.dp), tint = if (enabled) Primary else Muted)
+            Icon(icon, description, Modifier.size(23.dp), tint = if (enabled) MaterialTheme.colorScheme.onSurface else Muted)
         }
+    }
+}
+
+/** The page's one start-focus path: on a television the primary action takes focus once the page is laid out. */
+@Composable
+private fun StartFocus(key: Any, television: Boolean, target: FocusRequester) {
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    LaunchedEffect(key, television) {
+        if (television) {
+            inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            androidx.compose.runtime.withFrameNanos { }
+            target.requestFocus()
+        }
+    }
+}
+
+/** The primary action of a series that is an advent calendar; on a television it also takes the start focus. */
+@Composable
+private fun OpenCalendarButton(key: String, television: Boolean, onOpen: (String) -> Unit) {
+    val focus = remember(key) { FocusRequester() }
+    StartFocus(key, television, focus)
+    val shape = RoundedCornerShape(14.dp)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Button(onClick = { onOpen(key) }, interactionSource = interaction,
+        modifier = (if (television) Modifier.widthIn(min = 220.dp, max = 420.dp) else Modifier.fillMaxWidth())
+            .heightIn(min = 52.dp).focusRequester(focus).focusOutline(interaction, shape)
+            .testTag("open-julekalender"),
+        shape = shape) {
+        Text(stringResource(R.string.julekalender_open), maxLines = if (television) 1 else Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun IntegratedPlaybackButton(state: ReelstackUiState, details: ContentDetails,
     modifier: Modifier = Modifier, audioIndex: Int? = null, subtitleIndex: Int? = null,
-    versionId: String? = null, enabled: Boolean = true) {
+    versionId: String? = null, enabled: Boolean = true, takeFocus: Boolean = true) {
     val (source, itemId) = detailPlaybackTarget(state, details) ?: return
     // A series is not playable, but the episode you are in the middle of is — and that is what
     // pressing Play on a series page has always meant. The button waits for the episode list
@@ -1167,17 +1236,10 @@ private fun IntegratedPlaybackButton(state: ReelstackUiState, details: ContentDe
     val television = (androidx.compose.ui.platform.LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     val playFocus = remember(details.key) { FocusRequester() }
-    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
-    LaunchedEffect(details.key, television) {
-        if (television) {
-            inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
-            androidx.compose.runtime.withFrameNanos { }
-            playFocus.requestFocus()
-        }
-    }
+    if (takeFocus) StartFocus(details.key, television, playFocus)
     val shape = RoundedCornerShape(14.dp)
     val playInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val progress = if (series) nextEpisode?.progress?.coerceIn(0f, 1f) ?: 0f
+    val progress = if (series) nextEpisode?.takeUnless { it.played }?.progress?.coerceIn(0f, 1f) ?: 0f
         else details.progress?.coerceIn(0f, 1f) ?: 0f
     val label = when {
         // The numbers, not the episode's name: the name is right there in the list underneath,
@@ -1751,7 +1813,7 @@ internal fun ConnectionEditorSheet(
                         .then(Modifier.toggleableLogin(!draft.saving, draft.alsoConnect) { onCompanionLoginChange(it, draft.companionUrl) })
                         .padding(horizontal = 12.dp, vertical = 6.dp)) {
                     androidx.compose.material3.Checkbox(checked = draft.alsoConnect, onCheckedChange = null, enabled = !draft.saving)
-                    Text(stringResource(R.string.account_also, otherName), color = Primary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 10.dp))
+                    Text(stringResource(R.string.account_also, otherName), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 10.dp))
                 }
                 if (draft.alsoConnect) {
                     OutlinedTextField(value = draft.companionUrl,
@@ -1948,7 +2010,7 @@ internal fun QuickConnectPanel(draft: ConnectionDraft) {
                 ) {
                     Box(
                         modifier = Modifier.size(44.dp).clip(CircleShape)
-                            .background(Primary.copy(alpha = 0.15f)),
+                            .background(Color.White.copy(alpha = 0.08f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1980,7 +2042,7 @@ internal fun QuickConnectPanel(draft: ConnectionDraft) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(Primary, CircleShape))
+                        Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape))
                         Text(
                             stringResource(if (draft.quickConnectWaiting) R.string.quick_waiting else R.string.quick_finishing),
                             color = PrimarySoft,
@@ -2022,7 +2084,7 @@ private fun Modifier.toggleableLogin(enabled: Boolean, checked: Boolean, onChang
 
 @Composable
 private fun connectionChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = Primary,
+    selectedContainerColor = MaterialTheme.colorScheme.onSurface,
     selectedLabelColor = Ink,
     containerColor = SurfaceRaised,
     labelColor = app.reelstack.ui.theme.Text,

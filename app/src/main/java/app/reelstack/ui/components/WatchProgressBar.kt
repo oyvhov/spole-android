@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.reelstack.ui.theme.Primary
+
+/** How far someone has come, wherever the app shows it: warm white, never the accent. */
+internal val WatchProgressFill = app.reelstack.ui.theme.Text
+internal val WatchProgressTrack = Color.Black.copy(alpha = .5f)
 
 /** Test tag of the filled part. The caller's own tag, if it passes one, sits on the whole bar. */
 const val WatchProgressFillTag = "watch-progress-fill"
@@ -25,10 +28,10 @@ const val WatchProgressFillTag = "watch-progress-fill"
  * second object floating on top of it. The caller places it, usually `Modifier.align(BottomStart)`
  * in the artwork's `Box`; the bar fills the width it is given and nothing in here adds padding.
  *
- * The track is white at 30 % across the *whole* width, and the accent covers the share already
- * watched. Read that way, the track is how long the title is and the fill is how far you are; a
- * dark track reads as "something is missing here", and a grey one disappears on a light poster,
- * where a white veil does not.
+ * The share already watched is warm white on a half-dark track across the *whole* width: the track is
+ * how long the title is and the fill is how far you are. It was the accent on a white veil, and a shelf
+ * of five half-watched titles was then five strokes of the accent; the colour is kept for what can be
+ * pressed. White needs the dark track under it, or it would be lost on a light poster.
  *
  * [round] is for a bar that stands free in a row, away from any artwork edge. On artwork it stays
  * square, because there it forms the edge of the image and a rounded end would sit in front of it.
@@ -47,7 +50,7 @@ fun WatchProgressBar(progress: Float, modifier: Modifier = Modifier, round: Bool
             addOutline(CircleShape.createOutline(size, layoutDirection, this@drawWithCache))
         }
         onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
-    }.drawnBackground(Color.White.copy(alpha = .3f)) else bar.drawnBackground(Color.White.copy(alpha = .3f))) {
-        Box(Modifier.fillMaxWidth(share).fillMaxHeight().drawnBackground(Primary).devTag(WatchProgressFillTag))
+    }.drawnBackground(WatchProgressTrack) else bar.drawnBackground(WatchProgressTrack)) {
+        Box(Modifier.fillMaxWidth(share).fillMaxHeight().drawnBackground(WatchProgressFill).devTag(WatchProgressFillTag))
     }
 }

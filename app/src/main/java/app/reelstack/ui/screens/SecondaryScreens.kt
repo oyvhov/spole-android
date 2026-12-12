@@ -245,7 +245,7 @@ fun DiscoverScreen(
                 onValueChange = onSearch,
                 singleLine = true,
                 leadingIcon = {
-                    if (state.isSearching) CircularProgressIndicator(color = Primary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    if (state.isSearching) CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     else Icon(app.reelstack.ui.components.SpoleIcons.Search, contentDescription = null)
                 },
                 trailingIcon = {
@@ -282,7 +282,8 @@ fun DiscoverScreen(
         // On a phone the field stays where it is while the page under it switches between rows and
         // results. Inside either list it was a new field after the first letter, and the keyboard
         // closed under the reader's thumb.
-        if (!television && grid == null) Box(Modifier.padding(start = ReelLayout.Gutter, end = ReelLayout.Gutter,
+        // Where the side menu carries search, the field here was a second one beside it, searching less.
+        if (!television && grid == null && (!app.reelstack.ui.LocalMenuCarriesAccount.current || state.searchQuery.isNotBlank())) Box(Modifier.padding(start = ReelLayout.Gutter, end = ReelLayout.Gutter,
             top = ReelLayout.PageTop, bottom = 4.dp)) { discoverTop() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
@@ -295,7 +296,7 @@ fun DiscoverScreen(
             state.searchQuery.isBlank() -> DiscoverHubContent(state, contentPadding, hubActions, header = {
                 // On a television the page opens on the posters; search is an icon one press up,
                 // and it opens the full search, where people are found too.
-                if (television && !app.reelstack.ui.LocalTopBarCarriesAccount.current) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (television && !app.reelstack.ui.LocalMenuCarriesAccount.current) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     IconButton(onClick = hubActions.onSearch, interactionSource = interaction,
                         modifier = Modifier.size(48.dp).focusOutline(interaction, CircleShape).testTag("discover-search-icon")) {
@@ -551,9 +552,8 @@ fun SettingsScreen(
  */
 @Composable
 internal fun AttributionCard() {
-    Surface(color = app.reelstack.ui.theme.Surface, shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Column(Modifier.padding(16.dp)) {
+    // Words nobody can press carry no box: they stand on the page's own line under the rows.
+        Column(Modifier.fillMaxWidth().padding(horizontal = app.reelstack.ui.components.SettingsTextInset, vertical = 16.dp)) {
             Text(
                 stringResource(R.string.attribution_services),
                 color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
@@ -569,7 +569,6 @@ internal fun AttributionCard() {
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
-    }
 }
 
 /**
@@ -605,7 +604,7 @@ internal fun CrashReportRow() {
                             shareLabel,
                         ),
                     )
-                }) { Text(shareLabel, color = Primary, fontSize = 13.sp, lineHeight = 18.sp) }
+                }) { Text(shareLabel, fontSize = 13.sp, lineHeight = 18.sp) }
                 app.reelstack.ui.components.SpoleSecondaryButton(onClick = {
                     app.reelstack.diagnostics.CrashReporter.clear(context)
                     report = null
@@ -623,13 +622,9 @@ internal fun CrashReportRow() {
 internal fun PrivacyCard(state: ReelstackUiState) {
     val configured = state.connections.filter { it.baseUrl.isNotBlank() }
     val cleartext = configured.filter { it.baseUrl.startsWith("http://", ignoreCase = true) }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = SurfaceRaised,
-        modifier = Modifier.fillMaxWidth().padding(top = 26.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(17.dp)) {
-            Icon(app.reelstack.ui.components.SpoleIcons.Shield, contentDescription = null, tint = Success,
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(horizontal = app.reelstack.ui.components.SettingsTextInset, vertical = 12.dp)) {
+            Icon(app.reelstack.ui.components.SpoleIcons.Shield, contentDescription = null, tint = Muted,
                 modifier = Modifier.padding(top = 1.dp).size(24.dp))
             Column(Modifier.padding(start = 12.dp)) {
                 Text(stringResource(R.string.privacy_title), color = TextColor, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
@@ -654,7 +649,7 @@ internal fun PrivacyCard(state: ReelstackUiState) {
 internal fun AppIdentity() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = app.reelstack.ui.components.SettingsTextInset).padding(top = 8.dp, bottom = 8.dp),
     ) {
         app.reelstack.ui.components.SpoleBrandMark(Modifier.size(40.dp), "Spole-logo")
         Column(Modifier.padding(start = 13.dp)) {

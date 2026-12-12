@@ -113,7 +113,7 @@ private fun SettingsAccountPanel(state: ReelstackUiState, source: ServiceKind, c
                         )
                         Text(if (compact) account.displayName else account.source.displayName, color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
                             modifier = Modifier.padding(top = 3.dp))
-                        if (account.isAdmin && !compact) Text(stringResource(R.string.flow_admin), color = Primary, fontSize = 11.sp, lineHeight = 16.sp,
+                        if (account.isAdmin && !compact) Text(stringResource(R.string.flow_admin), color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
                             modifier = Modifier.padding(top = 5.dp))
                     }
                     if (!isSeerr || (account.isPersonal && !overviewOnly)) {
@@ -124,7 +124,7 @@ private fun SettingsAccountPanel(state: ReelstackUiState, source: ServiceKind, c
                 // Every row in this card puts its action in the same place: trailing, on the row.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (loading) {
-                        SeasonalSpinner(Modifier.size(24.dp), color = Primary, strokeWidth = 2.dp)
+                        SeasonalSpinner(Modifier.size(24.dp), color = TextColor, strokeWidth = 2.dp)
                     } else {
                         ServiceSymbol(source, Modifier.size(24.dp))
                     }
@@ -215,7 +215,7 @@ fun RequestIdentity(state: ReelstackUiState, onSignIn: () -> Unit, compact: Bool
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (loading) {
-                        SeasonalSpinner(Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
+                        SeasonalSpinner(Modifier.size(20.dp), color = TextColor, strokeWidth = 2.dp)
                     }
                     Text(
                         when {
@@ -249,7 +249,7 @@ fun RequestIdentity(state: ReelstackUiState, onSignIn: () -> Unit, compact: Bool
 @Composable
 private fun AccountEditButton(onClick: () -> Unit, description: String) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(app.reelstack.ui.components.SpoleIcons.Edit, contentDescription = description, tint = Primary, modifier = Modifier.size(18.dp))
+        Icon(app.reelstack.ui.components.SpoleIcons.Edit, contentDescription = description, tint = Muted, modifier = Modifier.size(18.dp))
     }
 }
 

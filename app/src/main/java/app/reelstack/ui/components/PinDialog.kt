@@ -93,7 +93,7 @@ fun PinEntrySheet(
 
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = Color(0xF5131722),
+        color = Color(0xF5151817),
         border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.16f)),
         shadowElevation = 24.dp,
         modifier = modifier
@@ -142,15 +142,14 @@ fun PinEntrySheet(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Primary.copy(alpha = 0.16f))
-                    .border(1.5.dp, Primary.copy(alpha = 0.5f), CircleShape),
+                    .background(Color.White.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     SpoleIcons.Lock,
                     contentDescription = null,
-                    tint = Primary,
-                    modifier = Modifier.size(26.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
                 )
             }
 
@@ -204,10 +203,10 @@ fun PinEntrySheet(
                         modifier = Modifier
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(if (filled) Primary else Color.White.copy(alpha = 0.08f))
+                            .background(if (filled) Color.White else Color.White.copy(alpha = 0.08f))
                             .border(
                                 width = if (filled) 2.dp else 1.5.dp,
-                                color = if (filled) Primary else Color.White.copy(alpha = 0.28f),
+                                color = if (filled) Color.White else Color.White.copy(alpha = 0.28f),
                                 shape = CircleShape,
                             )
                             .testTag("pin-dot-$i"),
@@ -300,7 +299,7 @@ fun PinEntrySheet(
     if (showForgotDialog && onForgotPin != null) {
         AlertDialog(
             onDismissRequest = { showForgotDialog = false },
-            title = { Text(stringResource(R.string.profile_pin_forgot), color = Primary) },
+            title = { Text(stringResource(R.string.profile_pin_forgot)) },
             text = {
                 Column {
                     Text(stringResource(R.string.profile_pin_forgot_hint), color = Muted, fontSize = 14.sp)
@@ -355,10 +354,10 @@ private fun PinKeyButton(
                 scaleY = scale
             }
             .clip(shape)
-            .background(if (focused) Primary else Color(0xFF1E2330))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.07f))
             .border(
                 width = if (focused) 2.5.dp else 1.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.12f),
+                color = if (focused) Color.White else Color.Transparent,
                 shape = shape,
             )
             .focusOutline(interaction, shape)

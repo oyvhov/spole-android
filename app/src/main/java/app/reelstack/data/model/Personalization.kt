@@ -43,7 +43,7 @@ enum class AccentPalette(
 }
 
 enum class ArtworkSize(val scale: Float) {
-    COMPACT(.85f), STANDARD(1f), LARGE(1.2f);
+    COMPACT(.7f), STANDARD(1f), LARGE(1.2f);
     companion object {
         fun decode(value: String?) = entries.firstOrNull { it.name == value } ?: STANDARD
     }
@@ -81,9 +81,9 @@ enum class VisualTheme(
     companion object { fun decode(value: String?) = entries.firstOrNull { it.name == value } ?: FOREST }
 }
 
-/** ROUND is the standard, and the same 20 dp as Stova's cards, so the two apps' shelves match. */
+/** ROUND is the standard. It was Stova's 20 dp until the owner asked for a little less (12 December 2026). */
 enum class ArtworkCorners(val radius: Int) {
-    CRISP(4), SOFT(12), ROUND(20);
+    CRISP(4), SOFT(12), ROUND(16);
     companion object { fun decode(value: String?) = entries.firstOrNull { it.name == value } ?: ROUND }
 }
 
@@ -103,9 +103,22 @@ enum class FocusStyle { LIFT, WHITE, ACCENT, BOLD;
 /** Device-local display choices, never account permissions or credentials. */
 enum class TvMenuStyle { SIDEBAR, HIDDEN_SIDEBAR, TOP_BAR;
     companion object {
+        /** What Settings offers. The menu line across the top is retired: a television has one menu, at the side. */
+        val choices = listOf(SIDEBAR, HIDDEN_SIDEBAR)
+
+        /** A stored top line reads as the side menu, so nobody is left with a menu Settings no longer names. */
         fun decode(value: String?, legacyHidden: Boolean = false): TvMenuStyle =
-            entries.firstOrNull { it.name == value } ?: if (legacyHidden) HIDDEN_SIDEBAR else SIDEBAR
+            choices.firstOrNull { it.name == value } ?: if (value == TOP_BAR.name) SIDEBAR
+                else if (legacyHidden) HIDDEN_SIDEBAR else SIDEBAR
     }
+}
+
+/**
+ * How a television's front page is laid out. [CANVAS], the standard, lets the picture and the words above the rows
+ * follow the card the remote stands on; [HERO] is one featured title over the first shelf. A stored choice wins.
+ */
+enum class TvHomeStyle { CANVAS, HERO;
+    companion object { fun decode(value: String?): TvHomeStyle = entries.firstOrNull { it.name == value } ?: CANVAS }
 }
 
 data class Personalization(
@@ -122,6 +135,7 @@ data class Personalization(
     val lightweightTv: Boolean = false,
     val sidebarExpanded: Boolean? = null,
     val tvMenuStyle: TvMenuStyle = TvMenuStyle.SIDEBAR,
+    val tvHomeStyle: TvHomeStyle = TvHomeStyle.CANVAS,
     val menuOrder: List<String> = DEFAULT_MENU,
     val hiddenMenuItems: Set<String> = emptySet(),
     /**

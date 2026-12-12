@@ -104,7 +104,8 @@ internal fun DetailAside(
         // Whether you already have it is the first thing worth knowing about a title you
         // reached from Seerr, and it used to be a muted line at the very bottom of the page —
         // suppressed, in fact, exactly when it was true. It is a mark beside the facts now.
-        if (inLibrary) InLibraryBadge()
+        // A phone or a tablet writes it over the title already, where a title from Discover is opened.
+        if (inLibrary && (tv || details.eyebrow != stringResource(R.string.details_eyebrow_in_library))) InLibraryBadge()
         app.reelstack.ui.components.PlaybackMetadata(details, remaining, details.source, centered)
         if (details.genres.isNotEmpty()) Text(
             details.genres.take(4).map { genre ->
@@ -149,12 +150,12 @@ private fun InLibraryBadge() {
         Icon(
             app.reelstack.ui.components.SpoleIcons.DoneCircle,
             contentDescription = null,
-            tint = Success,
+            tint = Muted,
             modifier = Modifier.size(18.dp),
         )
         Text(
             stringResource(R.string.details_in_library_badge),
-            color = Success,
+            color = Muted,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(start = 7.dp),
         )
@@ -361,7 +362,7 @@ private fun SeasonTab(text: String, chosen: Boolean, tag: String, onClick: () ->
         Text(text, style = MaterialTheme.typography.titleSmall,
             color = if (chosen || focused) MaterialTheme.colorScheme.onSurface else Muted)
         Box(Modifier.width(28.dp).height(2.dp).background(
-            if (chosen) Primary else Color.Transparent, RoundedCornerShape(1.dp)))
+            if (chosen) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(1.dp)))
     }
 }
 
@@ -396,15 +397,15 @@ private fun TvEpisodeCard(episode: LibraryMedia, current: Boolean, ready: Boolea
         }
         episode.progress?.takeIf { it > 0f }?.let { progress ->
             Box(Modifier.fillMaxWidth().height(2.dp).background(Muted.copy(alpha = .16f))) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Primary))
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(app.reelstack.ui.components.WatchProgressFill))
             }
         }
         val numberLabel = episode.episode?.let { stringResource(R.string.episode_number, it) }
         Text(episodeCardName(episode.subtitle, episode.episode, numberLabel),
             style = MaterialTheme.typography.titleMedium, maxLines = if (showOverview) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-            color = if (current || ready) PrimarySoft else MaterialTheme.colorScheme.onSurface)
+            color = MaterialTheme.colorScheme.onSurface)
         // On TV the play glyph already identifies the next episode. Keep the caption for its name.
-        if (ready && !tv) Text(stringResource(R.string.detail_next_to_play), color = Primary,
+        if (ready && !tv) Text(stringResource(R.string.detail_next_to_play), color = Muted,
             style = MaterialTheme.typography.labelMedium, maxLines = 1)
         if (!episode.available) EpisodeAvailability(episode)
         if (!tv) episode.runtimeMinutes?.let { Text(stringResource(R.string.detail_minutes, it), color = Muted, style = MaterialTheme.typography.labelMedium) }

@@ -43,11 +43,14 @@ android {
         applicationId = "app.reelstack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 178
-        versionName = "1.1.0"
+        versionCode = 181
+        versionName = "1.2.0-beta1"
 
         testInstrumentationRunner = "app.reelstack.SpoleTestRunner"
         vectorDrawables.useSupportLibrary = true
+        // A test build for trying the advent calendar out of season: -Pspole.juleTestDate=true keeps the
+        // stored «Juledato» setting in a signed build too. Never set for a published release.
+        buildConfigField("boolean", "JULE_TEST_DATE", (providers.gradleProperty("spole.juleTestDate").orNull == "true").toString())
     }
 
     buildTypes {

@@ -69,7 +69,7 @@ internal fun PersonalizationSettings(value: Personalization, onChange: (Personal
                     Text(stringResource(R.string.personal_resume_note), color = Muted,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 }
-                Switch(value.autoResume, onCheckedChange = null)
+                SpoleSwitch(value.autoResume)
             }
         }
         }

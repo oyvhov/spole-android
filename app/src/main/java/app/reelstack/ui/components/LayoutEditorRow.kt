@@ -70,16 +70,16 @@ internal fun LayoutEditorRow(
     // switch to the arrows on the right and on to the next row, and a button on the left was never reached.
     val optionsEntry = remember { androidx.compose.ui.focus.FocusRequester() }
     Column(Modifier.fillMaxWidth()
-        .testTag("$prefix-row-$id").padding(horizontal = 10.dp, vertical = 6.dp)) {
+        .testTag("$prefix-row-$id").padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val interaction = remember { MutableInteractionSource() }
-            val inner = RoundedCornerShape(8.dp)
+            val inner = RoundedCornerShape(14.dp)
             Row(Modifier.weight(1f).heightIn(min = 48.dp).then(switchFocus?.let { Modifier.focusRequester(it) } ?: Modifier)
                 .then(if (options != null && !oneLine) Modifier.focusProperties { down = optionsEntry } else Modifier)
                 .settingsSurface(interaction, inner)
                 .toggleable(visible, role = Role.Switch, interactionSource = interaction, indication = LocalIndication.current,
                     onValueChange = onVisibleChange)
-                .testTag("$prefix-visible-$id").padding(horizontal = 4.dp, vertical = 4.dp),
+                .testTag("$prefix-visible-$id").padding(horizontal = SettingsTextInset, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 leading?.invoke()
                 Column(Modifier.weight(1f)) {
@@ -88,7 +88,7 @@ internal fun LayoutEditorRow(
                     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(visible, null)
+                SpoleSwitch(visible)
             }
             if (oneLine) {
                 Spacer(Modifier.width(8.dp))

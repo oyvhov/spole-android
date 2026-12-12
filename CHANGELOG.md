@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.0-beta1 — rolegare design på alle flater
+
+- Fargen står berre på det du kan trykkje på: hovudknappen, brytarane og merket. Framdrift, karakterar, status og det som er valt, er kvitt eller grått.
+- TV: Framsida er eit lerret. Biletet, tittelen og omtalen øvst følgjer kortet du står på. OK på eit kort i «Hald fram å sjå» spelar av, og hald inne OK for detaljar og val. Vil du ha den gamle framsida, vel «Utvald tittel øvst» under Utsjånad → Framside.
+- TV: Éin meny, og han står på sida. Søk ligg øvst, Innstillingar og profilen din fast nedst. Toppmenyen er borte; har du valt han før, får du sidemenyen.
+- Nettbrett: Same sidemeny som på TV, og toppbiletet på Heim og Bibliotek går heilt ut til kanten i staden for å stå i ei ramme.
+- Innstillingar: Alt står på éi linje, utan rammer og utan eigen farge per kategori. Sider du flyttar i menyen, tek éi linje.
+- Avspelaren på TV: Tida, det som er att og vala står på éi linje under tidslinja.
+- Bibliotek og Oppdag har same toppbilete som Heim, og hyllene går ut til kanten. Skrift i eit bakgrunnsbilete kan ikkje lenger lesast gjennom tittelen på Oppdag.
+- Korta har litt mindre runde hjørne.
+- «Spelar no» viser bakgrunnsbiletet til tittelen på TV.
+- Ein tittel du har sett før og byrja på att, held fram der du slapp. Før starta han frå byrjinga.
+
+### Julekalendrar
+
+- Ein serie med ein sesong på 22–31 vanlege episodar blir ein julekalender. Sesong 0 (ekstramateriale) er aldri kalender.
+- Kvar kalender har si eiga side med eit eige bilete og eigne luker. 22 kalendrar har handlaga tema (scene, lukeform, pynt og ei rolig rørsle); alle andre får det felles temaet «Snø».
+- Luke n er episode n. Lukene går i rekkjefølgje, og dagens luke er markert med «I dag». Ein episode du har sett før i år, tel som uopna til du opnar han att.
+- I advent (1.–24. desember) er luker etter dagens dag låste. Ei låst luke rister og seier når ho opnar seg. På vaksenprofil kan du halde inne OK på ei låst luke og velje «Opne likevel»; barneprofil kan aldri opne ei låst luke. Utanfor advent kan alle luker som finst opnast.
+- Du går inn i luka: døra svingar opp, episodebiletet veks til heile skjermen, og spelaren startar med same biletet. Når du går ut igjen, krympar biletet attende inn i luka og fokus står på same luke.
+- Serien sin eigen logo står øvst på kalendersida, og bakgrunnsbiletet frå serien ligg dempa bak scenane som har himmel.
+- Heim: raden «Dagens luker» viser kalendrane dine frå 24. november til 24. desember, rett etter «Sjå vidare».
+- Episodar frå julekalendrane blir haldne ute av «Sjå vidare» og «Neste» i advent. Lang trykk (lang OK på TV) på kortet i «Dagens luker» gir «Fjern frå Hald fram å sjå» og «Skjul frå Dagens luker». På ein kalenderepisode i «Sjå vidare» finst «Fjern alle julekalendrane frå Hald fram». Ein skjult kalender kjem attende med «Vis i Dagens luker» på kalendersida.
+- Barneskalet har same rad og same kalenderside, med barnefokus og utan «Opne likevel», skjuling og fjerning.
+- Stova: kvar kalender kjem som ei eiga rad (24. november–24. desember), og `spole://julekalender?kind=&user=&series=&season=` opnar kalenderen direkte. Siste Tilbake går til Stova.
+- Førehandsdato: `adb shell am start -n app.reelstack/.MainActivity --es spole_jule_date 2026-12-07` får appen til å late som det er den datoen (15. november–31. januar). Datoen gjeld berre til Spole blir lukka, og aldri for barneprofil. Debugbygg har dessutan «Juledato» i innstillingane.
+- Kjende rest: i spelaren trengst to–tre trykk på Tilbake for å gå ut (gjeld alle titlar), det er rundt 0,4 s svart når du kjem attende frå spelaren, ansikt i serien sitt bakgrunnsbilete kan sjå innlimte ut, og overskrifta på kalendersida kan bli avkorta ved stor skrift.
+
 ## 1.1.0 — betre søk
 
 - Søket viser treff etter kvart som Jellyfin, Emby og Seerr svarar, og tilbyr ny prøving ved feil.

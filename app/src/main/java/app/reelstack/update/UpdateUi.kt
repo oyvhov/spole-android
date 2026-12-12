@@ -182,14 +182,14 @@ internal fun AppUpdateDialog(state: UpdateState, onClose: () -> Unit, onCancel: 
                         modifier = Modifier
                             .size(52.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = app.reelstack.ui.components.SpoleIcons.Update,
                             contentDescription = null,
                             modifier = Modifier.size(28.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Column(Modifier.weight(1f)) {
@@ -235,12 +235,12 @@ internal fun AppUpdateDialog(state: UpdateState, onClose: () -> Unit, onCancel: 
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
                                     ) {
                                         Text(
                                             text = release.tag,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         )
                                     }
@@ -280,7 +280,7 @@ internal fun AppUpdateDialog(state: UpdateState, onClose: () -> Unit, onCancel: 
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(4.dp)),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = app.reelstack.ui.components.WatchProgressFill,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }
@@ -292,13 +292,13 @@ internal fun AppUpdateDialog(state: UpdateState, onClose: () -> Unit, onCancel: 
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(4.dp)),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = app.reelstack.ui.components.WatchProgressFill,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         )
                         Text(
                             stringResource(R.string.update_progress, (state.progress * 100).toInt()),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

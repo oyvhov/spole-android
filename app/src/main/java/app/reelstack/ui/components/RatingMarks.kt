@@ -54,11 +54,13 @@ internal fun TmdbRating(score: Float, modifier: Modifier = Modifier) {
 internal fun TmdbMark(modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
         modifier.sizeIn(minWidth = 42.dp, minHeight = 20.dp)
-            .clip(RoundedCornerShape(3.dp)).background(Color(0xFF01B4E4))
+            // The source of a score, not an advertisement for it: TMDB's own cyan was the brightest thing on a details
+            // page, and white on it read at 2.4:1.
+            .clip(RoundedCornerShape(3.dp)).background(app.reelstack.ui.theme.SurfaceRaised)
             .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("TMDB", color = Color.White, maxLines = 1,
+        Text("TMDB", color = app.reelstack.ui.theme.ArtworkTextSecondary, maxLines = 1,
             style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
     }
 }

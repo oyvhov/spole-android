@@ -164,7 +164,7 @@ fun GlobalSearchScreen(
                     onValueChange = onQuery,
                     singleLine = true,
                     leadingIcon = {
-                        if (search.searching) CircularProgressIndicator(color = Primary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        if (search.searching) CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                         else Icon(SpoleIcons.Search, contentDescription = null)
                     },
                     trailingIcon = {
@@ -392,7 +392,7 @@ internal fun SearchMoreButton(loading: Boolean, failed: Boolean, onClick: () -> 
         OutlinedButton(onClick = onClick, enabled = !loading, shape = RoundedCornerShape(14.dp),
             modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(RoundedCornerShape(14.dp))) {
             if (loading) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Primary, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp)
                 Text(stringResource(R.string.search_loading_more), Modifier.padding(start = 10.dp))
             } else Text(stringResource(R.string.search_more))
         }

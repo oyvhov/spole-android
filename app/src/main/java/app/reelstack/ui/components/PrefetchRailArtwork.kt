@@ -34,8 +34,8 @@ internal fun PrefetchRailArtwork(
     val tablet = app.reelstack.ui.theme.LocalTabletCanvas.current
     fun width(itemWide: Boolean): Int {
         val cardDp = if (libraryDisplay == null) { if (itemWide) WIDE_CARD_DP else POSTER_CARD_DP }
-        else if (itemWide) { if (tablet) 292f else app.reelstack.ui.theme.ReelLayout.EpisodeWidth.value }
-        else if (tablet) 158f else app.reelstack.ui.theme.ReelLayout.PosterWidth.value
+        else if (itemWide) { if (tablet) app.reelstack.ui.theme.ReelLayout.CanvasWideWidth.value else app.reelstack.ui.theme.ReelLayout.EpisodeWidth.value }
+        else if (tablet) app.reelstack.ui.theme.ReelLayout.CanvasPosterWidth.value else app.reelstack.ui.theme.ReelLayout.PosterWidth.value
         return (cardDp * options.artworkSize.scale * (libraryDisplay?.size?.scale ?: 1f) * density).toInt().coerceAtLeast(1)
     }
     fun type(itemWide: Boolean) = libraryDisplay?.artType?.takeIf { it != LibraryArtType.AUTO }

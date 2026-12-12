@@ -96,6 +96,8 @@ internal fun MobileLibraryFeature(
     candidates: List<LibraryMedia> = listOf(media),
     rotationEnabled: Boolean = true,
     parallaxOffsetProvider: () -> Float = { 0f },
+    /** What the system's bar takes where the page runs on behind it, as on a tablet held upright. */
+    topInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val titles = candidates.ifEmpty { listOf(media) }.take(HERO_FEATURE_COUNT)
     val identities = titles.map { it.id }
@@ -168,7 +170,7 @@ internal fun MobileLibraryFeature(
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .onSizeChanged { headerHeight = it.height }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = ReelLayout.Gutter, vertical = 8.dp)
+                .padding(top = topInset).padding(horizontal = ReelLayout.Gutter, vertical = 8.dp)
                 .testTag("mobile-hero-header")) { header() }
         }
     }
@@ -428,7 +430,7 @@ private fun MobileHeroPage(
                         .clickable(role = Role.Button) { onSelect(i) }
                         .testTag("mobile-hero-dot-$i"), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(if (current) 8.dp else 5.dp).clip(CircleShape)
-                            .background(if (current) Primary else Color.White.copy(alpha = 0.35f)))
+                            .background(if (current) Color.White else Color.White.copy(alpha = 0.35f)))
                     }
                 }
             }

@@ -123,7 +123,7 @@ internal fun UpcomingCalendarSheet(
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                                 .heightIn(min = with(density) { 33.sp.toDp() } + 2.dp))
                         Box(Modifier.padding(top = 7.dp).height(3.dp).width(18.dp)
-                            .background(if (chosen) Primary else if (count > 0) Muted else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(2.dp)))
+                            .background(if (chosen) MaterialTheme.colorScheme.onSurface else if (count > 0) Muted else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(2.dp)))
                     }
                 }
             }

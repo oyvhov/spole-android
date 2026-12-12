@@ -56,7 +56,7 @@ internal fun SettingsActionRow(title: String, summary: String, tag: String, icon
             if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
         }
-        Icon(app.reelstack.ui.components.SpoleIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
+        Icon(app.reelstack.ui.components.SpoleIcons.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -117,7 +117,7 @@ internal fun SettingsChoiceRow(
                     }
                 }
             }
-            Icon(app.reelstack.ui.components.SpoleIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
+            Icon(app.reelstack.ui.components.SpoleIcons.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -134,7 +134,7 @@ internal fun SettingsToggleRow(title: String, summary: String, checked: Boolean,
             if (summary.isNotBlank()) Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
         }
-        Switch(checked, null)
+        SpoleSwitch(checked)
     }
 }
 
@@ -169,7 +169,7 @@ internal fun <T> ThemeChoice(title: String, selected: T, options: List<T>, prefi
                         else if (swatch != null) Box(Modifier.size(26.dp).background(swatch(option), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(7.dp)))
                         Text(label(option), Modifier.weight(1f))
-                        if (option == selected) Icon(app.reelstack.ui.components.SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.primary)
+                        if (option == selected) Icon(app.reelstack.ui.components.SpoleIcons.Done, null, tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -246,12 +246,18 @@ internal fun VisualThemeSettings(value: Personalization, onChange: (Personalizat
             onChange(value.copy(focusStyle = it)) }
         SettingsToggleRow(stringResource(R.string.theme_contrast), stringResource(R.string.theme_contrast_hint),
             value.highContrast, "theme-contrast") { onChange(value.copy(highContrast = it)) }
-        if (television) ThemeChoice(stringResource(R.string.tv_menu_style), value.tvMenuStyle, TvMenuStyle.entries, "tv-menu-style",
+        if (television) ThemeChoice(stringResource(R.string.tv_menu_style), value.tvMenuStyle, TvMenuStyle.choices, "tv-menu-style",
             { stringResource(when (it) {
                 TvMenuStyle.SIDEBAR -> R.string.tv_menu_sidebar
                 TvMenuStyle.HIDDEN_SIDEBAR -> R.string.tv_menu_hidden_sidebar
                 TvMenuStyle.TOP_BAR -> R.string.tv_menu_top_bar
             }) }) { onChange(value.copy(tvMenuStyle = it)) }
+        if (television) ThemeChoice(stringResource(R.string.tv_home_style), value.tvHomeStyle,
+            app.reelstack.data.model.TvHomeStyle.entries, "tv-home-style",
+            { stringResource(when (it) {
+                app.reelstack.data.model.TvHomeStyle.HERO -> R.string.tv_home_hero
+                app.reelstack.data.model.TvHomeStyle.CANVAS -> R.string.tv_home_canvas
+            }) }) { onChange(value.copy(tvHomeStyle = it)) }
         if (isTelevision()) SettingsToggleRow(stringResource(R.string.tv_lightweight), stringResource(R.string.tv_lightweight_hint),
             value.lightweightTv, "tv-lightweight") { onChange(value.copy(lightweightTv = it)) }
         app.reelstack.ui.components.SpoleSecondaryButton(onClick = { onChange(value.copy(accent = AccentPalette.LIME, artworkSize = ArtworkSize.STANDARD,
@@ -360,7 +366,7 @@ internal fun ThemePreview(value: Personalization, artwork: List<LibraryMedia> = 
                             MediaArtwork(media.artworkUrl, null, Modifier.matchParentSize(),
                                 fallbackRes = media.artworkRes, source = media.source)
                         }
-                        if (index == 0) Box(Modifier.fillMaxWidth(.55f).height(4.dp).background(accent))
+                        if (index == 0) Box(Modifier.fillMaxWidth(.55f).height(4.dp).background(app.reelstack.ui.theme.Text))
                     }
                     Box(Modifier.fillMaxWidth().height(4.dp)
                         .background(app.reelstack.ui.theme.Text.copy(alpha = .8f), RoundedCornerShape(2.dp)))
@@ -371,7 +377,10 @@ internal fun ThemePreview(value: Personalization, artwork: List<LibraryMedia> = 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(value.appLabel.ifBlank { "Spole" }, color = app.reelstack.ui.theme.Text,
                 style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Box(Modifier.fillMaxWidth(.65f).height(5.dp).background(accent, RoundedCornerShape(3.dp)))
+            // The accent is what can be pressed, so the preview shows it on a button.
+            Box(Modifier.width(56.dp).height(26.dp).background(accent, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                Icon(SpoleIcons.PlaySimple, null, Modifier.size(14.dp), tint = Color(value.visualTheme.background))
+            }
             Text(stringResource(R.string.theme_saved_live), color = muted,
                 style = MaterialTheme.typography.bodySmall)
         }

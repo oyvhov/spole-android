@@ -74,13 +74,15 @@ private fun SessionCardFooter(session: PlaybackSession, pending: Boolean, contro
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(sessionTimeLeft(session), color = Muted, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f))
+            // One quiet round button per session. In the accent, a row of sessions was a row of bright discs, and
+            // pausing someone else's television is not the page's main action.
             Surface(onClick = onToggle, enabled = !controlsLocked && !pending, shape = CircleShape,
-                color = Primary, contentColor = Ink, interactionSource = toggleInteraction,
+                color = SurfaceRaised, contentColor = MaterialTheme.colorScheme.onSurface, interactionSource = toggleInteraction,
                 shadowElevation = 0.dp,
                 modifier = Modifier.size(48.dp).focusOutline(toggleInteraction, CircleShape, glow = false)
                     .testTag("compact-session-toggle-${session.key}")) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (pending) CircularProgressIndicator(Modifier.size(21.dp), color = Ink, strokeWidth = 2.dp)
+                    if (pending) CircularProgressIndicator(Modifier.size(21.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp)
                     else AnimatedContent(session.paused, label = "compact-play-pause") { paused ->
                         Icon(if (paused) SpoleIcons.Play else SpoleIcons.Pause,
                             stringResource(if (paused) R.string.home_resume_playback else R.string.home_pause_playback),

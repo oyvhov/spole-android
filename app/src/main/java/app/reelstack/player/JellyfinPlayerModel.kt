@@ -100,6 +100,8 @@ class JellyfinPlayerModel(private val container: AppContainer) : ViewModel() {
      * installed it, so after three in a row the offer stays put and waits for a press.
      */
     var kidsMode: Boolean = false
+    /** Set when opened from an advent calendar: the next episode is dropped when it would be a locked door. */
+    internal var calendarLimit: CalendarLimit? = null
     private val kidsPreferences by lazy { app.reelstack.data.repository.KidsPreferencesRepository(container.appContext) }
     private fun isKidsBedtimeReached(): Boolean = kidsMode &&
         kidsPreferences.read(container.connectionRepository.activeProfileId).bedtime.isReached()
@@ -764,15 +766,17 @@ class JellyfinPlayerModel(private val container: AppContainer) : ViewModel() {
      */
     private fun loadNextEpisode(item: PlayableItem) {
         nextEpisodeJob?.cancel()
-        mutable.update { it.copy(nextEpisode = null, nextEpisodeResolved = false, nextEpisodeCountdown = null, segments = emptyList()) }
+        mutable.update { it.copy(nextEpisode = null, nextEpisodeResolved = false, calendarStop = null, nextEpisodeCountdown = null, segments = emptyList()) }
         val c = connection ?: return
         if (item.type != "Episode") return
         nextEpisodeJob = viewModelScope.launch {
             val response = runCatching { withContext(Dispatchers.IO) { client.nextEpisode(c, userId, item) } }
             if (!isActive || selected?.id != item.id) return@launch
             if (response.isSuccess) {
-                val next = response.getOrNull()
-                mutable.update { if (it.itemId != item.id) it else it.copy(nextEpisode = next, nextEpisodeResolved = true) }
+                val answer = response.getOrNull()
+                val next = answer?.takeIf { it.withinCalendarLimit(calendarLimit) }
+                val stop = calendarStop(calendarLimit, item, answer)
+                mutable.update { if (it.itemId != item.id) it else it.copy(nextEpisode = next, nextEpisodeResolved = true, calendarStop = stop) }
                 if (next != null && state.value.ended) startNextEpisodeCountdown()
             }
             val marked = runCatching { withContext(Dispatchers.IO) { client.segments(c, userId, item.id) } }
@@ -832,7 +836,7 @@ class JellyfinPlayerModel(private val container: AppContainer) : ViewModel() {
             mutable.update { it.copy(bedtimeReached = true, nextEpisodeCountdown = null) }
             return
         }
-        val next = state.value.nextEpisode ?: return
+        val next = state.value.nextEpisode?.takeIf { it.withinCalendarLimit(calendarLimit) } ?: return
         // Only an episode that started by itself extends the chain. A press is a fresh decision.
         autoplayChain = if (fromCountdown) autoplayChain + 1 else 0
         countdownJob?.cancel()
